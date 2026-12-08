@@ -5,12 +5,6 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: 'Publish a GitHub Release after all five platform builds succeed'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -270,7 +264,8 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+    # Manual Run workflow from main publishes; pushed v* tags publish automatically.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     needs: [linux, windows, android, macos, ios]
     runs-on: ubuntu-latest
     permissions:
@@ -282,16 +277,31 @@ jobs:
         with:
           path: release-assets
 
-      - name: Read release version
+      - name: Read release version and select tag
         id: release-meta
         shell: bash
         run: |
-          VERSION="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '"\"' | tr -d "'")"
+          set -Eeuo pipefail
+          VERSION="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '"' | tr -d "'")"
           if [[ -z "$VERSION" ]]; then
             echo "Could not read the app version from pubspec.yaml"
             exit 1
           fi
+
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF#refs/tags/}"
+            if [[ "$RELEASE_TAG" != "v$VERSION" ]]; then
+              echo "Tag $RELEASE_TAG does not match pubspec version v$VERSION"
+              exit 1
+            fi
+          else
+            RELEASE_TAG="v$VERSION"
+          fi
+
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION"
+          echo "Release tag: $RELEASE_TAG"
 
       - name: Assemble and verify release files
         shell: bash
@@ -334,9 +344,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.release-meta.outputs.version }}
+          tag_name: ${{ steps.release-meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: BLACK HYDRA ${{ steps.release-meta.outputs.version }}
           generate_release_notes: true
           files: |
             dist/*
+          fail_on_unmatched_files: true
+          overwrite_files: true
