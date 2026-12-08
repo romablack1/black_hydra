@@ -12,6 +12,9 @@
 #include <unistd.h>
 
 #include <spa/param/format.h>
+#include <spa/buffer/buffer.h>
+#include <spa/buffer/meta.h>
+#include <spa/param/buffers.h>
 #include <spa/param/format-utils.h>
 #include <spa/param/param.h>
 #include <spa/param/video/format-utils.h>
@@ -41,10 +44,12 @@ bool IsSupportedVideoFormat(enum spa_video_format format) {
 
 KWinScreencastCapture::KWinScreencastCapture(
     libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source,
-    uint32_t pointer_mode, FailureCallback failure_callback)
+    uint32_t pointer_mode, FailureCallback failure_callback,
+    CursorCallback cursor_callback)
     : source_(std::move(source)),
       pointer_mode_(pointer_mode),
-      failure_callback_(std::move(failure_callback)) {
+      failure_callback_(std::move(failure_callback)),
+      cursor_callback_(std::move(cursor_callback)) {
   registry_listener_.global = &KWinScreencastCapture::RegistryGlobal;
   registry_listener_.global_remove = &KWinScreencastCapture::RegistryGlobalRemove;
 
@@ -453,7 +458,7 @@ bool KWinScreencastCapture::StartPipeWire(uint64_t object_serial,
 
   uint8_t pod_buffer[2048]{};
   spa_pod_builder builder = SPA_POD_BUILDER_INIT(pod_buffer, sizeof(pod_buffer));
-  const spa_pod* params[1] = {nullptr};
+  const spa_pod* params[2] = {nullptr, nullptr};
   // Keep the SPA POD arguments as named C++ objects. The SPA_RECTANGLE and
   // SPA_FRACTION macros expand to C compound literals, which are compiler
   // extensions in C++ and can fail under stricter C++ toolchains.
@@ -488,12 +493,25 @@ bool KWinScreencastCapture::StartPipeWire(uint64_t object_serial,
     StopPipeWire();
     return false;
   }
+  // Ask the PipeWire producer to attach SPA_META_Cursor to each buffer.
+  // This is independent of the video pixels and carries cursor coordinates,
+  // hotspot and (when changed) the cursor bitmap.
+  params[1] = static_cast<const spa_pod*>(spa_pod_builder_add_object(
+      &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
+      SPA_PARAM_BUFFERS_metaType,
+      SPA_POD_Int(static_cast<int32_t>(1u << SPA_META_Cursor))));
+  if (params[1] == nullptr) {
+    pw_thread_loop_unlock(pw_loop_);
+    if (error) *error = "Failed to build PipeWire cursor metadata request";
+    StopPipeWire();
+    return false;
+  }
 
   const int connect_result = pw_stream_connect(
       pw_stream_, PW_DIRECTION_INPUT, PW_ID_ANY,
       static_cast<pw_stream_flags>(PW_STREAM_FLAG_AUTOCONNECT |
                                    PW_STREAM_FLAG_MAP_BUFFERS),
-      params, 1);
+      params, 2);
   pw_thread_loop_unlock(pw_loop_);
   if (connect_result < 0) {
     if (error) *error = std::string("pw_stream_connect failed: ") +
@@ -589,11 +607,152 @@ void KWinScreencastCapture::PipeWireProcess(void* data) {
   static_cast<KWinScreencastCapture*>(data)->OnPipeWireProcess();
 }
 
+
+void KWinScreencastCapture::PublishCursorMetadata(
+    const spa_buffer* buffer, uint32_t frame_width, uint32_t frame_height) {
+  if (!cursor_callback_ || buffer == nullptr) return;
+
+  spa_meta* meta = spa_buffer_find_meta(buffer, SPA_META_Cursor);
+  if (meta == nullptr || meta->data == nullptr ||
+      meta->size < sizeof(spa_meta_cursor)) {
+    return;
+  }
+  const auto* cursor = static_cast<const spa_meta_cursor*>(meta->data);
+  if (!spa_meta_cursor_is_valid(cursor)) return;  // id 0 means no new update.
+
+  KWinCursorUpdate update;
+  update.id = cursor->id;
+  update.x = cursor->position.x;
+  update.y = cursor->position.y;
+  update.hotspot_x = cursor->hotspot.x;
+  update.hotspot_y = cursor->hotspot.y;
+  update.frame_width = frame_width;
+  update.frame_height = frame_height;
+  update.visible = last_cursor_visible_;
+
+  bool bitmap_update = false;
+  if (cursor->bitmap_offset != 0) {
+    if (cursor->bitmap_offset < sizeof(spa_meta_cursor) ||
+        cursor->bitmap_offset > meta->size - sizeof(spa_meta_bitmap)) {
+      return;
+    }
+    const auto* bitmap = reinterpret_cast<const spa_meta_bitmap*>(
+        static_cast<const uint8_t*>(meta->data) + cursor->bitmap_offset);
+    bitmap_update = true;
+    if (!spa_meta_bitmap_is_valid(bitmap) || bitmap->offset == 0) {
+      // A valid bitmap record with offset 0 explicitly means invisible.
+      update.visible = false;
+    } else {
+      const uint32_t width = bitmap->size.width;
+      const uint32_t height = bitmap->size.height;
+      const uint64_t row_bytes = static_cast<uint64_t>(width) * 4U;
+      const uint64_t bitmap_tail = static_cast<uint64_t>(cursor->bitmap_offset) +
+                                   sizeof(spa_meta_bitmap);
+      const uint64_t available = meta->size > bitmap_tail
+                                     ? meta->size - bitmap_tail
+                                     : 0;
+      if (width == 0 || height == 0 || width > 1024 || height > 1024 ||
+          bitmap->stride < 0 ||
+          static_cast<uint64_t>(bitmap->stride) < row_bytes ||
+          bitmap->offset < sizeof(spa_meta_bitmap) ||
+          static_cast<uint64_t>(bitmap->offset) > available) {
+        return;
+      }
+      const uint64_t needed =
+          static_cast<uint64_t>(bitmap->stride) * (height - 1U) + row_bytes;
+      if (needed > available - bitmap->offset ||
+          needed > 4ULL * 1024ULL * 1024ULL) {
+        return;
+      }
+
+      const auto* source = reinterpret_cast<const uint8_t*>(bitmap) +
+                           bitmap->offset;
+      update.width = width;
+      update.height = height;
+      update.rgba.resize(static_cast<size_t>(width) * height * 4U);
+      for (uint32_t y = 0; y < height; ++y) {
+        const auto* row = source + static_cast<size_t>(y) * bitmap->stride;
+        auto* destination = update.rgba.data() +
+                            static_cast<size_t>(y) * width * 4U;
+        for (uint32_t x = 0; x < width; ++x) {
+          const auto* pixel = row + static_cast<size_t>(x) * 4U;
+          auto* out = destination + static_cast<size_t>(x) * 4U;
+          switch (bitmap->format) {
+            case SPA_VIDEO_FORMAT_RGBA:
+              out[0] = pixel[0]; out[1] = pixel[1];
+              out[2] = pixel[2]; out[3] = pixel[3];
+              break;
+            case SPA_VIDEO_FORMAT_BGRA:
+              out[0] = pixel[2]; out[1] = pixel[1];
+              out[2] = pixel[0]; out[3] = pixel[3];
+              break;
+            case SPA_VIDEO_FORMAT_ARGB:
+              out[0] = pixel[1]; out[1] = pixel[2];
+              out[2] = pixel[3]; out[3] = pixel[0];
+              break;
+            case SPA_VIDEO_FORMAT_RGBx:
+              out[0] = pixel[0]; out[1] = pixel[1];
+              out[2] = pixel[2]; out[3] = 255;
+              break;
+            case SPA_VIDEO_FORMAT_BGRx:
+              out[0] = pixel[2]; out[1] = pixel[1];
+              out[2] = pixel[0]; out[3] = 255;
+              break;
+            default:
+              update.rgba.clear();
+              update.width = 0;
+              update.height = 0;
+              bitmap_update = false;
+              break;
+          }
+          if (!update.rgba.empty() && out == update.rgba.data() +
+                  static_cast<size_t>(y) * width * 4U +
+                  static_cast<size_t>(x) * 4U) {
+            // Continue while the format is supported.
+          } else if (update.rgba.empty()) {
+            break;
+          }
+        }
+        if (update.rgba.empty()) break;
+      }
+      if (!update.rgba.empty()) {
+        update.visible = true;
+        update.has_bitmap = true;
+      }
+    }
+  }
+
+  const bool id_changed = !has_cursor_position_ || update.id != last_cursor_id_;
+  const bool position_changed = !has_cursor_position_ ||
+      update.x != last_cursor_x_ || update.y != last_cursor_y_;
+  const bool visibility_changed = update.visible != last_cursor_visible_;
+  if (!id_changed && !position_changed && !visibility_changed && !bitmap_update) {
+    return;
+  }
+
+  last_cursor_id_ = update.id;
+  last_cursor_x_ = update.x;
+  last_cursor_y_ = update.y;
+  has_cursor_position_ = true;
+  last_cursor_visible_ = update.visible;
+  cursor_callback_(update);
+}
+
 void KWinScreencastCapture::OnPipeWireProcess() {
   pw_buffer* pw_buffer = pw_stream_dequeue_buffer(pw_stream_);
   if (pw_buffer == nullptr) return;
 
   spa_buffer* buffer = pw_buffer->buffer;
+  if (buffer != nullptr) {
+    uint32_t frame_width = 0;
+    uint32_t frame_height = 0;
+    {
+      std::lock_guard<std::mutex> lock(startup_mutex_);
+      frame_width = pw_width_;
+      frame_height = pw_height_;
+    }
+    PublishCursorMetadata(buffer, frame_width, frame_height);
+  }
   if (buffer == nullptr || buffer->n_datas == 0) {
     SetStartupFailed("PipeWire delivered a buffer without data planes");
   } else {

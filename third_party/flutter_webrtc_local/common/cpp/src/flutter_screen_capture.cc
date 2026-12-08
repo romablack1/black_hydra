@@ -562,6 +562,13 @@ bool FlutterScreenCapture::TryStartKWinCapture(
 
   const EncodableMap video_constraints = findMap(constraints, "video");
   uint32_t pointer_mode = ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED;
+  const std::string requested_cursor_mode =
+      findString(video_constraints, "blackHydraCursorMode");
+  if (requested_cursor_mode == "metadata") {
+    pointer_mode = ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_METADATA;
+  } else if (requested_cursor_mode == "embedded") {
+    pointer_mode = ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED;
+  }
 
   // Handle both WebRTC cursor constraint representations:
   // strings ("always", "motion", "never") and plain booleans.
@@ -633,6 +640,33 @@ bool FlutterScreenCapture::TryStartKWinCapture(
           event[EncodableValue("trackId")] = EncodableValue(track_id);
           event[EncodableValue("reason")] = EncodableValue(reason);
           base_->event_channel()->Success(EncodableValue(event));
+        });
+      },
+      [this, track_id](const KWinCursorUpdate& cursor) {
+        EncodableMap payload;
+        payload[EncodableValue("trackId")] = EncodableValue(track_id);
+        payload[EncodableValue("cursorId")] = EncodableValue(static_cast<int32_t>(cursor.id));
+        payload[EncodableValue("x")] = EncodableValue(cursor.x);
+        payload[EncodableValue("y")] = EncodableValue(cursor.y);
+        payload[EncodableValue("hotspotX")] = EncodableValue(cursor.hotspot_x);
+        payload[EncodableValue("hotspotY")] = EncodableValue(cursor.hotspot_y);
+        payload[EncodableValue("frameWidth")] = EncodableValue(static_cast<int32_t>(cursor.frame_width));
+        payload[EncodableValue("frameHeight")] = EncodableValue(static_cast<int32_t>(cursor.frame_height));
+        payload[EncodableValue("visible")] = EncodableValue(cursor.visible);
+        payload[EncodableValue("width")] = EncodableValue(static_cast<int32_t>(cursor.width));
+        payload[EncodableValue("height")] = EncodableValue(static_cast<int32_t>(cursor.height));
+        if (cursor.has_bitmap && !cursor.rgba.empty()) {
+          EncodableList rgba;
+          rgba.reserve(cursor.rgba.size());
+          for (const uint8_t value : cursor.rgba) {
+            rgba.emplace_back(static_cast<int32_t>(value));
+          }
+          payload[EncodableValue("rgba")] = EncodableValue(std::move(rgba));
+        }
+        PostResult([this, payload = std::move(payload)]() mutable {
+          EncodableMap event;
+          event[EncodableValue("blackHydraCursorMetadata")] = EncodableValue(std::move(payload));
+          base_->event_channel()->Success(EncodableValue(event), false);
         });
       });
   {

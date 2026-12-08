@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <pipewire/pipewire.h>
 #include <spa/param/video/format-utils.h>
@@ -19,6 +20,21 @@
 
 namespace flutter_webrtc_plugin {
 
+struct KWinCursorUpdate {
+  uint32_t id = 0;
+  int32_t x = 0;
+  int32_t y = 0;
+  int32_t hotspot_x = 0;
+  int32_t hotspot_y = 0;
+  uint32_t frame_width = 0;
+  uint32_t frame_height = 0;
+  uint32_t width = 0;
+  uint32_t height = 0;
+  bool visible = false;
+  bool has_bitmap = false;
+  std::vector<uint8_t> rgba;
+};
+
 // A single-output KWin v6 -> PipeWire capturer. It owns every native object it
 // creates and injects validated I420 frames into the supplied libwebrtc source.
 // This class is Linux-only and never opens an XDG ScreenCast picker.
@@ -27,10 +43,12 @@ class KWinScreencastCapture final {
   enum class StartStatus { kStarted, kUnsupported, kFailed };
 
   using FailureCallback = std::function<void(const std::string&)>;
+  using CursorCallback = std::function<void(const KWinCursorUpdate&)>;
 
   explicit KWinScreencastCapture(
       libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source,
-      uint32_t pointer_mode, FailureCallback failure_callback = {});
+      uint32_t pointer_mode, FailureCallback failure_callback = {},
+      CursorCallback cursor_callback = {});
   ~KWinScreencastCapture();
 
   KWinScreencastCapture(const KWinScreencastCapture&) = delete;
@@ -56,6 +74,8 @@ class KWinScreencastCapture final {
   bool StartPipeWire(uint64_t object_serial, std::string* error);
   void StopPipeWire();
   void OnPipeWireProcess();
+  void PublishCursorMetadata(const struct spa_buffer* buffer,
+                             uint32_t frame_width, uint32_t frame_height);
 
   static void RegistryGlobal(void* data, wl_registry* registry,
                              uint32_t name, const char* interface,
@@ -83,6 +103,12 @@ class KWinScreencastCapture final {
   libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source_;
   const uint32_t pointer_mode_;
   FailureCallback failure_callback_;
+  CursorCallback cursor_callback_;
+  uint32_t last_cursor_id_ = 0;
+  int32_t last_cursor_x_ = 0;
+  int32_t last_cursor_y_ = 0;
+  bool has_cursor_position_ = false;
+  bool last_cursor_visible_ = false;
 
   // Start setup and Stop must not race while Wayland objects/eventfd are being
   // created. stop_mutex_ serializes repeated Stop calls.
