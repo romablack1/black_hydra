@@ -1,0 +1,8 @@
+name: fixture
+
+dependencies:
+  flutter_webrtc: ^1.7.0
+
+dependency_overrides:
+  flutter_webrtc:
+    path: third_party/flutter_webrtc_local
