@@ -5,7 +5,9 @@
 
 #include <cstdlib>
 #include <string>
+#ifdef BLACK_HYDRA_HAVE_KWIN
 #include <glib.h>
+#endif
 #include "flutter_utf8_sanitize.h"
 
 #include "task_runner.h"
