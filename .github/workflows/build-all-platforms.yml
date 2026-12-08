@@ -126,7 +126,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Android SDK Platform 37
+      - name: Install Android 17 SDK preview (API 37)
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -134,7 +134,18 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" "platforms;android-37"
+          AVAILABLE="$("$SDKMANAGER" --list --channel=3)"
+          if grep -Eq 'platforms;android-37\.0[[:space:]]*\|' <<< "$AVAILABLE"; then
+            PLATFORM="platforms;android-37.0"
+          elif grep -Eq 'platforms;android-37[[:space:]]*\|' <<< "$AVAILABLE"; then
+            PLATFORM="platforms;android-37"
+          else
+            echo "Android API 37 package not found in SDK channels."
+            grep -i 'platforms;android-37' <<< "$AVAILABLE" || true
+            exit 1
+          fi
+          echo "Installing $PLATFORM"
+          "$SDKMANAGER" --channel=3 "$PLATFORM" "build-tools;37.0.0"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
