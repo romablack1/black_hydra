@@ -48,6 +48,8 @@ void main() {
             'restoreToken': 'rotated-restore-token-one',
             'error': '',
           };
+        case 'blackHydraRemoteDesktopCapabilities':
+          return 68; // Pointer + keyboard + touch; no absolute pointer.
         case 'blackHydraRemoteDesktopStop':
           stops++;
           return true;
@@ -60,6 +62,9 @@ void main() {
     expect(await input.start(storage), isTrue);
     expect(input.active, isTrue);
     expect(input.restoreTokenPersisted, isTrue);
+    expect(input.capabilities, 68);
+    expect(input.supportsTouch, isTrue);
+    expect(input.supportsAbsolutePointer, isFalse);
     expect(await storage.readKdeRemoteDesktopRestoreToken(),
         'rotated-restore-token-one');
     expect(starts, 1);

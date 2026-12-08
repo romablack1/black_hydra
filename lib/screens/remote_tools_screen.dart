@@ -22,6 +22,69 @@ import '../widgets/keyboard_panel.dart';
 
 typedef RemoteToolsClientFactory = RemoteToolsClient Function();
 
+class _FallbackRemoteCursorPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * 0.08, size.height * 0.04)
+      ..lineTo(size.width * 0.08, size.height * 0.82)
+      ..lineTo(size.width * 0.30, size.height * 0.62)
+      ..lineTo(size.width * 0.48, size.height * 0.98)
+      ..lineTo(size.width * 0.64, size.height * 0.90)
+      ..lineTo(size.width * 0.46, size.height * 0.56)
+      ..lineTo(size.width * 0.78, size.height * 0.54)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF17121F)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FallbackRemoteCursorPainter oldDelegate) =>
+      false;
+}
+
+
+class _RemoteCursorState {
+  const _RemoteCursorState({
+    required this.x,
+    required this.y,
+    required this.frameWidth,
+    required this.frameHeight,
+    required this.hotspotX,
+    required this.hotspotY,
+    required this.visible,
+    required this.width,
+    required this.height,
+    required this.rgba,
+    this.cursorId = 0,
+    this.predicted = false,
+  });
+
+  final double x;
+  final double y;
+  final int frameWidth;
+  final int frameHeight;
+  final int hotspotX;
+  final int hotspotY;
+  final bool visible;
+  final int width;
+  final int height;
+  final Uint8List? rgba;
+  final int cursorId;
+  final bool predicted;
+}
+
 class RemoteToolsScreen extends StatefulWidget {
   const RemoteToolsScreen({
     super.key,
@@ -77,6 +140,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   int _frameGeneration = 0;
   final ValueNotifier<Uint8List?> _remoteScreenFrame =
       ValueNotifier<Uint8List?>(null);
+  final ValueNotifier<_RemoteCursorState?> _remoteCursor =
+      ValueNotifier<_RemoteCursorState?>(null);
   bool _connected = false;
   String? _connectionError;
   final HydraAndroidAudioPlayback _audioPlayback = HydraAndroidAudioPlayback();
@@ -92,7 +157,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   DateTime? _lastDecodedFramesAt;
   bool _directAbsoluteInputUnavailable = false;
   bool _remoteTouchInputAvailable = false;
-  int _remoteInputCapabilities = 0;
   String _webrtcStatus =
       'Ожидаем разрешение захвата экрана на HOST и WebRTC-соединение.';
   bool _audioListening = false;
@@ -286,6 +350,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _webrtcStatsTimer = null;
     _frameGeneration++;
     _remoteScreenFrame.dispose();
+    _remoteCursor.dispose();
     _screenTransformation.dispose();
     _webrtcSession.onStateChanged = null;
     unawaited(_webrtcSession.close());
@@ -791,14 +856,19 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       }
       return;
     }
+    if (type == 'cursor') {
+      _applyRemoteCursorEvent(event);
+      return;
+    }
     if (type == 'webrtc_status') {
       final state = event['state']?.toString() ?? 'status';
       if (mounted) {
         setState(() {
           _webrtcStatus = event['message']?.toString() ?? state;
-          if (state == 'stopped') {
+          if (state == 'stopped' || state == 'capture_failed') {
             _webrtcNegotiating = false;
             _webrtcVideoReady = false;
+            _remoteCursor.value = null;
           }
         });
       }
@@ -1051,6 +1121,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       _remoteScreenWidth = 0;
       _remoteScreenHeight = 0;
       _remoteScreenFrame.value = null;
+      _remoteCursor.value = null;
       _webrtcNegotiating = false;
       _webrtcVideoReady = false;
       _webrtcStatus = 'Соединение закрыто.';
@@ -1973,6 +2044,171 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _screenTransformation.value = Matrix4.identity();
   }
 
+
+  void _applyRemoteCursorEvent(Map<String, dynamic> event) {
+    final current = _remoteCursor.value;
+    final nextWidth = (event['width'] as num?)?.toInt() ??
+        current?.width ?? 0;
+    final nextHeight = (event['height'] as num?)?.toInt() ??
+        current?.height ?? 0;
+    Uint8List? rgba = current?.rgba;
+    final encoded = event['rgbaBase64'];
+    if (encoded is String && encoded.isNotEmpty) {
+      try {
+        final decoded = base64Decode(encoded);
+        final expectedBytes = nextWidth * nextHeight * 4;
+        if (nextWidth > 0 &&
+            nextHeight > 0 &&
+            nextWidth <= 1024 &&
+            nextHeight <= 1024 &&
+            expectedBytes == decoded.length &&
+            decoded.length <= 4 * 1024 * 1024) {
+          rgba = Uint8List.fromList(decoded);
+        }
+      } on FormatException {
+        // Ignore malformed cursor artwork; the last valid bitmap remains cached.
+      }
+    }
+
+    _remoteCursor.value = _RemoteCursorState(
+      x: (event['x'] as num?)?.toDouble() ?? current?.x ?? 0,
+      y: (event['y'] as num?)?.toDouble() ?? current?.y ?? 0,
+      frameWidth: (event['frameWidth'] as num?)?.toInt() ??
+          current?.frameWidth ??
+          _remoteScreenWidth,
+      frameHeight: (event['frameHeight'] as num?)?.toInt() ??
+          current?.frameHeight ??
+          _remoteScreenHeight,
+      hotspotX: (event['hotspotX'] as num?)?.toInt() ??
+          current?.hotspotX ?? 0,
+      hotspotY: (event['hotspotY'] as num?)?.toInt() ??
+          current?.hotspotY ?? 0,
+      visible: event['visible'] as bool? ?? current?.visible ?? false,
+      width: nextWidth,
+      height: nextHeight,
+      rgba: rgba,
+      cursorId: (event['cursorId'] as num?)?.toInt() ??
+          current?.cursorId ?? 0,
+    );
+  }
+
+  void _predictCursorAt(Offset localPosition, Size surfaceSize) {
+    final remote = _mapSurfaceToDesktop(
+      _screenPoint(localPosition),
+      surfaceSize,
+    );
+    final current = _remoteCursor.value;
+    _remoteCursor.value = _RemoteCursorState(
+      x: remote.dx,
+      y: remote.dy,
+      frameWidth: current?.frameWidth ?? _remoteScreenWidth,
+      frameHeight: current?.frameHeight ?? _remoteScreenHeight,
+      hotspotX: current?.hotspotX ?? 0,
+      hotspotY: current?.hotspotY ?? 0,
+      visible: true,
+      width: current?.width ?? 0,
+      height: current?.height ?? 0,
+      rgba: current?.rgba,
+      cursorId: current?.cursorId ?? 0,
+      predicted: true,
+    );
+  }
+
+  void _predictTrackpadCursor(Offset delta, Size surfaceSize) {
+    final current = _remoteCursor.value;
+    if (current == null || !current.visible) return;
+    final frameWidth = current.frameWidth > 0
+        ? current.frameWidth
+        : _remoteScreenWidth;
+    final frameHeight = current.frameHeight > 0
+        ? current.frameHeight
+        : _remoteScreenHeight;
+    if (frameWidth <= 1 || frameHeight <= 1 ||
+        surfaceSize.width <= 0 || surfaceSize.height <= 0) {
+      return;
+    }
+    final scaleX = frameWidth / surfaceSize.width;
+    final scaleY = frameHeight / surfaceSize.height;
+    _remoteCursor.value = _RemoteCursorState(
+      x: (current.x + delta.dx * 2.2 * scaleX)
+          .clamp(0, frameWidth - 1)
+          .toDouble(),
+      y: (current.y + delta.dy * 2.2 * scaleY)
+          .clamp(0, frameHeight - 1)
+          .toDouble(),
+      frameWidth: frameWidth,
+      frameHeight: frameHeight,
+      hotspotX: current.hotspotX,
+      hotspotY: current.hotspotY,
+      visible: true,
+      width: current.width,
+      height: current.height,
+      rgba: current.rgba,
+      cursorId: current.cursorId,
+      predicted: true,
+    );
+  }
+
+  Widget _remoteCursorOverlay(Size surfaceSize) {
+    return ValueListenableBuilder<_RemoteCursorState?>(
+      valueListenable: _remoteCursor,
+      builder: (context, cursor, _) {
+        if (cursor == null || !cursor.visible) {
+          return const SizedBox.shrink();
+        }
+        final frameWidth = cursor.frameWidth > 0
+            ? cursor.frameWidth.toDouble()
+            : (_remoteScreenWidth > 0
+                ? _remoteScreenWidth.toDouble()
+                : surfaceSize.width);
+        final frameHeight = cursor.frameHeight > 0
+            ? cursor.frameHeight.toDouble()
+            : (_remoteScreenHeight > 0
+                ? _remoteScreenHeight.toDouble()
+                : surfaceSize.height);
+        if (frameWidth <= 0 || frameHeight <= 0) {
+          return const SizedBox.shrink();
+        }
+        final scale = min(
+          surfaceSize.width / frameWidth,
+          surfaceSize.height / frameHeight,
+        );
+        final imageWidth = frameWidth * scale;
+        final imageHeight = frameHeight * scale;
+        final imageLeft = (surfaceSize.width - imageWidth) / 2;
+        final imageTop = (surfaceSize.height - imageHeight) / 2;
+        final cursorWidth = (cursor.width > 0 ? cursor.width : 24) * scale;
+        final cursorHeight = (cursor.height > 0 ? cursor.height : 32) * scale;
+        final left = imageLeft +
+            (cursor.x - cursor.hotspotX) * scale;
+        final top = imageTop +
+            (cursor.y - cursor.hotspotY) * scale;
+        return Positioned(
+          left: left,
+          top: top,
+          width: cursorWidth,
+          height: cursorHeight,
+          child: IgnorePointer(
+            child: cursor.rgba != null &&
+                    cursor.width > 0 &&
+                    cursor.height > 0
+                ? Image.memory(
+                    cursor.rgba!,
+                    width: cursorWidth,
+                    height: cursorHeight,
+                    fit: BoxFit.fill,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.none,
+                  )
+                : CustomPaint(
+                    painter: _FallbackRemoteCursorPainter(),
+                  ),
+          ),
+        );
+      },
+    );
+  }
+
   void _queueDirectMove(Offset localPosition, Size surfaceSize) {
     if (_directAbsoluteInputUnavailable) return;
     _pendingDirectPoint = localPosition;
@@ -2049,8 +2285,14 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       if (_hadMultiPointer) return;
       if (_trackpadEnabled) {
         _queueTrackpadMove((delta.dx * 2.2).round(), (delta.dy * 2.2).round());
+        _predictTrackpadCursor(delta, surfaceSize);
       } else if (_screenZoom <= 1.01) {
-        _queueDirectMove(event.localPosition, surfaceSize);
+        if (_directAbsoluteInputUnavailable && _remoteTouchInputAvailable) {
+          _predictCursorAt(event.localPosition, surfaceSize);
+        } else {
+          _predictCursorAt(event.localPosition, surfaceSize);
+          _queueDirectMove(event.localPosition, surfaceSize);
+        }
       }
       return;
     }
@@ -3218,7 +3460,15 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                   scaleEnabled: !_trackpadEnabled,
                   constrained: true,
                   clipBehavior: Clip.hardEdge,
-                  child: SizedBox.expand(child: surface),
+                  child: SizedBox.expand(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        surface,
+                        _remoteCursorOverlay(surfaceSize),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );

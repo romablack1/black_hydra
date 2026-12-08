@@ -633,7 +633,8 @@ void KWinScreencastCapture::PublishCursorMetadata(
   bool bitmap_update = false;
   if (cursor->bitmap_offset != 0) {
     if (cursor->bitmap_offset < sizeof(spa_meta_cursor) ||
-        cursor->bitmap_offset > meta->size - sizeof(spa_meta_bitmap)) {
+        cursor->bitmap_offset > meta->size ||
+        sizeof(spa_meta_bitmap) > meta->size - cursor->bitmap_offset) {
       return;
     }
     const auto* bitmap = reinterpret_cast<const spa_meta_bitmap*>(
@@ -646,11 +647,8 @@ void KWinScreencastCapture::PublishCursorMetadata(
       const uint32_t width = bitmap->size.width;
       const uint32_t height = bitmap->size.height;
       const uint64_t row_bytes = static_cast<uint64_t>(width) * 4U;
-      const uint64_t bitmap_tail = static_cast<uint64_t>(cursor->bitmap_offset) +
-                                   sizeof(spa_meta_bitmap);
-      const uint64_t available = meta->size > bitmap_tail
-                                     ? meta->size - bitmap_tail
-                                     : 0;
+      const uint64_t available = static_cast<uint64_t>(meta->size) -
+                                 cursor->bitmap_offset;
       if (width == 0 || height == 0 || width > 1024 || height > 1024 ||
           bitmap->stride < 0 ||
           static_cast<uint64_t>(bitmap->stride) < row_bytes ||
