@@ -45,9 +45,9 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           AVAILABLE="$("$SDKMANAGER" --list --channel=3)"
-          if grep -Eq 'platforms;android-37\\.0[[:space:]]*\\|' <<< "$AVAILABLE"; then
+          if grep -Eq 'platforms;android-37\.0[[:space:]]*\|' <<< "$AVAILABLE"; then
             PLATFORM="platforms;android-37.0"
-          elif grep -Eq 'platforms;android-37[[:space:]]*\\|' <<< "$AVAILABLE"; then
+          elif grep -Eq 'platforms;android-37[[:space:]]*\|' <<< "$AVAILABLE"; then
             PLATFORM="platforms;android-37"
           else
             echo "Android API 37 package not found."
@@ -78,11 +78,11 @@ jobs:
       - name: Install Linux native dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \\
-            clang cmake ninja-build pkg-config meson git curl \\
-            liblzma-dev libgtk-3-dev libglib2.0-dev \\
-            libpulse-dev libpipewire-0.3-dev \\
-            libwayland-dev libwayland-bin wayland-protocols \\
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config meson git curl \
+            liblzma-dev libgtk-3-dev libglib2.0-dev \
+            libpulse-dev libpipewire-0.3-dev \
+            libwayland-dev libwayland-bin wayland-protocols \
             libxkbcommon-dev libevdev-dev
       - name: Build and install libei 1.6.0
         shell: bash
@@ -90,13 +90,13 @@ jobs:
           set -Eeuo pipefail
           SOURCE_DIR="$RUNNER_TEMP/libei-1.6.0"
           BUILD_DIR="$RUNNER_TEMP/libei-build"
-          curl --fail --location --retry 3 \\
-            https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz \\
+          curl --fail --location --retry 3 \
+            https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz \
             --output "$RUNNER_TEMP/libei-1.6.0.tar.gz"
           mkdir -p "$SOURCE_DIR"
           tar -xzf "$RUNNER_TEMP/libei-1.6.0.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
-          meson setup "$BUILD_DIR" "$SOURCE_DIR" \\
-            --prefix=/usr/local --buildtype=release \\
+          meson setup "$BUILD_DIR" "$SOURCE_DIR" \
+            --prefix=/usr/local --buildtype=release \
             -Dtests=disabled -Dlibei=enabled -Dlibeis=disabled -Dliboeffis=disabled
           meson compile -C "$BUILD_DIR"
           sudo meson install -C "$BUILD_DIR"
