@@ -401,7 +401,7 @@ class HydraHostServer extends ChangeNotifier {
               : 'Удалённый ввод KDE RemoteDesktop/EIS активен, но Portal не выдал сохраняемый restore token; следующее подключение может запросить подтверждение.')
           : (_storage?.isUnlocked == false
               ? 'KDE RemoteDesktop/EIS не запускался: сначала разблокируй PIN-хранилище, чтобы безопасно сохранить одноразовый restore token.'
-              : 'KDE RemoteDesktop/EIS не активирован; проверь разрешение remote-desktop, поддержку EIS и журнал системного портала.'),
+              : 'KDE RemoteDesktop/EIS не активирован: ${_remoteDesktopInput.lastError ?? 'проверь разрешение RemoteDesktop/EIS в KDE'}'),
       level: inputReady ? (persisted ? 'success' : 'warning') : 'warning',
     );
     if (!_disposed) notifyListeners();
@@ -4728,6 +4728,7 @@ if (event.isNil()) throw new Error('CGEventCreateScrollWheelEvent failed');
     if (Platform.isLinux &&
         (Platform.environment['WAYLAND_DISPLAY']?.isNotEmpty ?? false)) {
       final accepted = _remoteDesktopInput.active &&
+          _remoteDesktopInput.supportsTouch &&
           await _remoteDesktopInput.gesture(
             action: action,
             x: x,
@@ -4744,7 +4745,11 @@ if (event.isNil()) throw new Error('CGEventCreateScrollWheelEvent failed');
         'type': 'ack',
         'event': 'gesture',
         'accepted': accepted,
-        'note': accepted ? 'KDE RemoteDesktop/EIS' : 'Android Accessibility is Android-only; desktop touch requires an active KDE RemoteDesktop/EIS seat.',
+        'note': accepted
+            ? 'KDE RemoteDesktop/EIS touch'
+            : (_remoteDesktopInput.active
+                ? 'EIS seat не предоставил EI_DEVICE_CAP_TOUCH.'
+                : (_remoteDesktopInput.lastError ?? 'KDE RemoteDesktop/EIS не активен.')),
       });
       return;
     }
@@ -4816,6 +4821,10 @@ if (event.isNil()) throw new Error('CGEventCreateScrollWheelEvent failed');
     'remoteMicrophoneAllowed': _remoteMicrophoneAllowed,
     'remoteMicrophoneActive': remoteMicrophoneActive,
     'accessibilityControl': HostPlatformBridge.isSupported,
+    'remoteDesktopInputSupported': _remoteDesktopInput.isSupported,
+    'remoteDesktopInputActive': _remoteDesktopInput.active,
+    'remoteDesktopInputCapabilities': _remoteDesktopInput.capabilities,
+    'remoteDesktopInputError': _remoteDesktopInput.lastError,
     'remoteTerminalEnabled': _remoteTerminalEnabled,
     ..._telemetryMetrics,
     'timestamp': DateTime.now().toUtc().toIso8601String(),

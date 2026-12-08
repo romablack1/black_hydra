@@ -93,6 +93,9 @@ void FlutterWebRTC::HandleMethodCall(
   } else if (method_call.method_name().compare("blackHydraRemoteDesktopIsActive") == 0) {
     result->Success(EncodableValue(kde_remote_desktop_eis_.active()));
     return;
+  } else if (method_call.method_name().compare("blackHydraRemoteDesktopCapabilities") == 0) {
+    result->Success(EncodableValue(static_cast<int32_t>(kde_remote_desktop_eis_.capabilities())));
+    return;
   } else if (method_call.method_name().compare("blackHydraRemoteDesktopSend") == 0) {
     if (!method_call.arguments()) {
       result->Success(EncodableValue(false));

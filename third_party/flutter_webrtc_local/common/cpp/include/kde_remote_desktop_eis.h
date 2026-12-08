@@ -33,6 +33,7 @@ class KdeRemoteDesktopEis {
   bool StartAsync(std::string restore_token, StartCallback callback);
   void Stop();
   bool active() const;
+  uint32_t capabilities() const;
 
   // Queues a validated input event onto the libei context thread.
   bool Send(const std::string& type, int x, int y, int code,

@@ -1116,6 +1116,10 @@ bool KdeRemoteDesktopEis::active() const {
          ((impl_->ready_caps.load(std::memory_order_acquire) & 3u) == 3u);
 }
 
+uint32_t KdeRemoteDesktopEis::capabilities() const {
+  return impl_->ready_caps.load(std::memory_order_acquire);
+}
+
 bool KdeRemoteDesktopEis::Send(const std::string& type, int x, int y, int code,
                                bool down, int touch_id,
                                const std::string& text) {

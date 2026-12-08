@@ -91,6 +91,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   int? _lastDecodedFrames;
   DateTime? _lastDecodedFramesAt;
   bool _directAbsoluteInputUnavailable = false;
+  bool _remoteTouchInputAvailable = false;
+  int _remoteInputCapabilities = 0;
   String _webrtcStatus =
       'Ожидаем разрешение захвата экрана на HOST и WebRTC-соединение.';
   bool _audioListening = false;
@@ -806,16 +808,30 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         (type == 'error' && event['event'] == 'mouse_move_absolute')) {
       final firstFailure = !_directAbsoluteInputUnavailable;
       _directAbsoluteInputUnavailable = true;
-      final message =
-          event['message']?.toString() ?? 'Direct input недоступен.';
+      final message = event['message']?.toString() ?? 'Direct absolute input недоступен.';
       if (firstFailure) {
-        _pendingEvents.add('Direct: $message');
+        _pendingEvents.add('Direct absolute: $message');
         _queueUiFlush();
-        _toast('Direct absolute input недоступен. Используй Trackpad.');
+        _toast(_remoteTouchInputAvailable
+            ? 'Direct: абсолютный указатель недоступен; использую EIS Touch.'
+            : 'Direct: $message');
       }
       return;
     }
+    if (type == 'ack' && event['event'] == 'gesture' && event['accepted'] == false) {
+      final note = event['note']?.toString() ?? 'HOST отклонил touch-жест.';
+      if (mounted) _toast('Direct Touch: $note');
+      return;
+    }
     if (type == 'telemetry') {
+      final capabilities = (event['remoteDesktopInputCapabilities'] as num?)?.toInt() ?? 0;
+      final inputActive = event['remoteDesktopInputActive'] == true;
+      _remoteInputCapabilities = capabilities;
+      _remoteTouchInputAvailable = inputActive && (capabilities & 4) != 0;
+      if (event['remoteDesktopInputSupported'] == true && inputActive &&
+          (capabilities & 64) == 0) {
+        _directAbsoluteInputUnavailable = true;
+      }
       _pendingTelemetry = event;
       _queueUiFlush();
       return;
@@ -2090,6 +2106,40 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     });
   }
 
+
+  void _sendDirectTouchGesture(
+    String action,
+    Offset startPosition,
+    Offset endPosition,
+    Size surfaceSize,
+  ) {
+    if (!_remoteTouchInputAvailable) {
+      final hostError = _telemetry['remoteDesktopInputError']?.toString();
+      _toast(hostError?.isNotEmpty == true
+          ? 'Direct Touch: $hostError'
+          : 'HOST не предоставил KDE EIS Touch. Используй Trackpad.');
+      return;
+    }
+    final start = _mapSurfaceToDesktop(_screenPoint(startPosition), surfaceSize);
+    final end = _mapSurfaceToDesktop(_screenPoint(endPosition), surfaceSize);
+    double normalized(double pixel, int extent, double fallback) {
+      final resolved = extent > 0 ? extent : fallback.round();
+      if (resolved <= 1) return 0;
+      return (pixel / (resolved - 1)).clamp(0.0, 1.0);
+    }
+    _sendTrackpadMessage(<String, Object?>{
+      'type': 'gesture',
+      'action': action,
+      'x': normalized(start.dx, _remoteScreenWidth, surfaceSize.width),
+      'y': normalized(start.dy, _remoteScreenHeight, surfaceSize.height),
+      if (action == 'swipe') ...{
+        'endX': normalized(end.dx, _remoteScreenWidth, surfaceSize.width),
+        'endY': normalized(end.dy, _remoteScreenHeight, surfaceSize.height),
+        'durationMs': 250,
+      },
+    });
+  }
+
   void _onPointerUp(PointerEvent event, Size surfaceSize) {
     if (!_connected) {
       _pointerDown.remove(event.pointer);
@@ -2110,15 +2160,18 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     if (before == 1 && !_hadMultiPointer && _maxPointerTravel < 10) {
       if (_trackpadEnabled) {
         _sendTrackpadClick('left');
+      } else if (_directAbsoluteInputUnavailable && _remoteTouchInputAvailable) {
+        _sendDirectTouchGesture('tap', start, event.localPosition, surfaceSize);
       } else {
-        final remote = _mapSurfaceToDesktop(
-          _screenPoint(event.localPosition),
-          surfaceSize,
-        );
+        final remote = _mapSurfaceToDesktop(_screenPoint(event.localPosition), surfaceSize);
         _sendDirectClick(remote, 'left', surfaceSize);
       }
     } else if (before == 1 && !_hadMultiPointer) {
-      _flushDirectMove();
+      if (!_trackpadEnabled && _directAbsoluteInputUnavailable && _remoteTouchInputAvailable) {
+        _sendDirectTouchGesture('swipe', start, event.localPosition, surfaceSize);
+      } else {
+        _flushDirectMove();
+      }
     }
 
     if (_pointerCount == 0) {
@@ -2132,7 +2185,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           );
           _sendDirectClick(remote, 'right', surfaceSize);
         }
-      } else if (!_trackpadEnabled) {
+      } else if (!_trackpadEnabled && !_directAbsoluteInputUnavailable) {
         _flushDirectMove();
       }
       _hadMultiPointer = false;
@@ -2162,9 +2215,10 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   void _sendDirectClick(Offset remote, String button, Size surfaceSize) {
     _directMoveTimer?.cancel();
     if (_directAbsoluteInputUnavailable) {
-      _toast(
-        'Direct touch недоступен на этом Wayland HOST. Переключись на Trackpad.',
-      );
+      final hostError = _telemetry['remoteDesktopInputError']?.toString();
+      _toast(_remoteTouchInputAvailable
+          ? 'Для этого действия используй EIS Touch: коснись экрана или проведи одним пальцем.'
+          : (hostError?.isNotEmpty == true ? hostError! : 'HOST не предоставил абсолютный EIS pointer. Используй Trackpad.'));
       return;
     }
     _directMoveTimer = null;
@@ -3304,41 +3358,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                 ),
               ),
               _resetScreenZoomControl(compact: true),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 32,
-                ),
-                padding: EdgeInsets.zero,
-                tooltip: 'На весь экран',
-                onPressed: _openFullscreenViewer,
-                icon: const Icon(Icons.fullscreen, size: 20),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 32,
-                ),
-                padding: EdgeInsets.zero,
-                tooltip: 'Отправить файл на HOST',
-                onPressed: _connected && !_busy && !_isUploading
-                    ? _uploadFile
-                    : null,
-                icon: const Icon(Icons.attach_file, size: 19),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 32,
-                ),
-                padding: EdgeInsets.zero,
-                tooltip: 'Клавиатура ПК',
-                onPressed: _connected ? _openKeyboardOverlay : null,
-                icon: const Icon(Icons.keyboard_alt_outlined, size: 19),
-              ),
             ],
           );
 
@@ -3553,33 +3572,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                               ),
                             ),
                             icon: const Icon(Icons.settings, size: 18),
-                          ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 34,
-                              height: 34,
-                            ),
-                            padding: EdgeInsets.zero,
-                            tooltip: 'Отправить файл на HOST',
-                            onPressed: _connected && !_busy && !_isUploading
-                                ? _uploadFile
-                                : null,
-                            icon: const Icon(Icons.attach_file, size: 18),
-                          ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 34,
-                              height: 34,
-                            ),
-                            padding: EdgeInsets.zero,
-                            tooltip: 'Клавиатура ПК',
-                            onPressed: _connected ? _openKeyboardOverlay : null,
-                            icon: const Icon(
-                              Icons.keyboard_alt_outlined,
-                              size: 18,
-                            ),
                           ),
                         ],
                       ),

@@ -17,16 +17,23 @@ class KdeRemoteDesktopInput {
   static const _startMethod = 'blackHydraRemoteDesktopStart';
   static const _stopMethod = 'blackHydraRemoteDesktopStop';
   static const _activeMethod = 'blackHydraRemoteDesktopIsActive';
+  static const _capabilitiesMethod = 'blackHydraRemoteDesktopCapabilities';
   static const _sendMethod = 'blackHydraRemoteDesktopSend';
 
   bool _active = false;
   bool _starting = false;
   bool _restoreTokenPersisted = false;
+  int _capabilities = 0;
+  String? _lastError;
   int _generation = 0;
   Timer? _healthTimer;
   bool get active => _active;
   bool get isStarting => _starting;
   bool get restoreTokenPersisted => _restoreTokenPersisted;
+  int get capabilities => _capabilities;
+  String? get lastError => _lastError;
+  bool get supportsAbsolutePointer => (_capabilities & 64) != 0;
+  bool get supportsTouch => (_capabilities & 4) != 0;
 
   bool get isSupported => _isSupportedOverride ??
       (Platform.isLinux &&
@@ -34,10 +41,15 @@ class KdeRemoteDesktopInput {
 
   Future<bool> start(AppStorage? storage) async {
     if (!isSupported || storage == null || _active || _starting) return false;
+    _lastError = null;
+    _capabilities = 0;
     // Do not request persistent permission when the application cannot save
     // the one-use restore token. The user can unlock the existing PIN vault
     // before starting HOST; no token is written to plaintext storage.
-    if (!storage.isUnlocked) return false;
+    if (!storage.isUnlocked) {
+      _lastError = 'PIN-хранилище заблокировано: разблокируй его перед запуском KDE RemoteDesktop.';
+      return false;
+    }
     _starting = true;
     _restoreTokenPersisted = false;
     final generation = ++_generation;
@@ -52,6 +64,7 @@ class KdeRemoteDesktopInput {
         <String, Object?>{'restoreToken': restoreToken ?? ''},
       );
       if (response == null) {
+        _lastError = 'Нативный плагин EIS не вернул результат запуска.';
         await _stopNativeQuietly();
         return false;
       }
@@ -70,17 +83,26 @@ class KdeRemoteDesktopInput {
         await _stopNativeQuietly();
         return false;
       }
-      if (response['ok'] != true) return false;
+      if (response['ok'] != true) {
+        _lastError = response['error']?.toString().trim().isNotEmpty == true
+            ? response['error'].toString()
+            : 'KDE RemoteDesktop/EIS не активировал устройство ввода.';
+        return false;
+      }
       _active = true;
+      await _refreshCapabilities();
       _startHealthMonitoring();
       return true;
-    } on MissingPluginException {
+    } on MissingPluginException catch (error) {
+      _lastError = 'В сборке отсутствует нативная поддержка KDE EIS: $error';
       await _stopNativeQuietly();
       return false;
-    } on PlatformException {
+    } on PlatformException catch (error) {
+      _lastError = 'KDE RemoteDesktop/EIS: ${error.message ?? error.code}';
       await _stopNativeQuietly();
       return false;
-    } on Object {
+    } on Object catch (error) {
+      _lastError = 'Ошибка запуска KDE RemoteDesktop/EIS: $error';
       // If vault persistence or the channel fails after native startup, close
       // the session rather than leaving an untracked input path active.
       await _stopNativeQuietly();
@@ -106,14 +128,25 @@ class KdeRemoteDesktopInput {
       final nativeActive = await WebRTC.invokeMethod<bool, dynamic>(_activeMethod) ?? false;
       if (!nativeActive) {
         _active = false;
+        _capabilities = 0;
+        _lastError ??= 'Нативная сессия EIS больше не активна.';
         _healthTimer?.cancel();
         _healthTimer = null;
+        return;
       }
-    } on Object {
+      await _refreshCapabilities();
+    } on Object catch (error) {
       _active = false;
+      _capabilities = 0;
+      _lastError = 'Потеряна связь с нативной сессией EIS: $error';
       _healthTimer?.cancel();
       _healthTimer = null;
     }
+  }
+
+  Future<void> _refreshCapabilities() async {
+    final value = await WebRTC.invokeMethod<int, dynamic>(_capabilitiesMethod);
+    _capabilities = value ?? 0;
   }
 
   bool _validToken(String token) => token.isNotEmpty &&
@@ -129,6 +162,7 @@ class KdeRemoteDesktopInput {
       // Native plugin/session may already be stopped during teardown.
     } finally {
       _active = false;
+      _capabilities = 0;
     }
   }
 
