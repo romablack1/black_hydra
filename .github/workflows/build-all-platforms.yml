@@ -3,7 +3,14 @@ name: Build all platforms
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish a GitHub Release after all five platform builds succeed'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -260,3 +267,76 @@ jobs:
             BLACK_HYDRA_*_ios_unsigned_app.zip.sha256
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+    needs: [linux, windows, android, macos, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          path: release-assets
+
+      - name: Read release version
+        id: release-meta
+        shell: bash
+        run: |
+          VERSION="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '"\"' | tr -d "'")"
+          if [[ -z "$VERSION" ]]; then
+            echo "Could not read the app version from pubspec.yaml"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble and verify release files
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p dist
+
+          cp release-assets/BLACK_HYDRA-linux-x64/* dist/
+          cp release-assets/BLACK_HYDRA-windows-x64/* dist/
+          cp release-assets/BLACK_HYDRA-android/* dist/
+          cp release-assets/BLACK_HYDRA-macos-unsigned/* dist/
+          cp release-assets/BLACK_HYDRA-ios-unsigned/* dist/
+
+          cat > dist/APPLE-PLATFORMS-NOTICE.txt <<'EOF'
+          Apple platform packages in this release are unsigned build artifacts.
+
+          macOS: the ZIP contains an unsigned app bundle. Signing and notarization are
+          required for normal public distribution.
+
+          iOS: the ZIP contains Runner.app, not an installable signed IPA. Apple
+          Developer signing, provisioning, and export through Xcode are required
+          before installation on a device.
+          EOF
+
+          echo "Release files:"
+          find dist -maxdepth 1 -type f -printf '%f (%s bytes)\n' | sort
+
+          test -n "$(find dist -maxdepth 1 -name '*.tar.gz' -print -quit)"
+          test -n "$(find dist -maxdepth 1 -name '*_windows_x64.zip' -print -quit)"
+          test -n "$(find dist -maxdepth 1 -name '*_android.apk' -print -quit)"
+          test -n "$(find dist -maxdepth 1 -name '*_android.aab' -print -quit)"
+          test -n "$(find dist -maxdepth 1 -name '*_macos_unsigned.zip' -print -quit)"
+          test -n "$(find dist -maxdepth 1 -name '*_ios_unsigned_app.zip' -print -quit)"
+
+          for checksum in dist/*.sha256; do
+            (cd dist && sha256sum -c "$(basename "$checksum")")
+          done
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.release-meta.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: BLACK HYDRA ${{ steps.release-meta.outputs.version }}
+          generate_release_notes: true
+          files: |
+            dist/*
