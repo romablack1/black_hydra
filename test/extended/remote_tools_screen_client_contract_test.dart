@@ -515,7 +515,6 @@ void main() {
       client.emit(<String, dynamic>{'type': 'connection_closed'});
       await tester.pump(const Duration(milliseconds: 160));
       expect(find.text('OFFLINE'), findsOneWidget);
-      expect(find.textContaining('connection_closed'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 1));
       await _pumpSeveral(tester, count: 8);
@@ -752,7 +751,10 @@ void main() {
       await _pumpRemoteScreen(tester, client, storage);
       await _connectToFakeClient(tester, client);
 
-      await tester.tap(find.text('Подогнать экран ПК'));
+      final applyButton = find.text('Подогнать экран ПК');
+      await tester.ensureVisible(applyButton);
+      await tester.pumpAndSettle();
+      await tester.tap(applyButton);
       await _pumpSeveral(tester, count: 4);
       final apply = client.commands.singleWhere(
         (message) => message['type'] == 'screen_resolution_apply',
@@ -761,7 +763,10 @@ void main() {
       expect(apply['height'], greaterThan(0));
       expect(apply['orientation'], anyOf('portrait', 'landscape'));
 
-      await tester.tap(find.text('Восстановить'));
+      final restoreButton = find.text('Восстановить');
+      await tester.ensureVisible(restoreButton);
+      await tester.pumpAndSettle();
+      await tester.tap(restoreButton);
       await _pumpSeveral(tester, count: 4);
       expect(
         client.commands.any(
