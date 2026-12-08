@@ -49,7 +49,7 @@ void main() {
             'error': '',
           };
         case 'blackHydraRemoteDesktopCapabilities':
-          return 68; // Pointer + keyboard + touch; no absolute pointer.
+          return 7; // Pointer + keyboard + touch; no absolute pointer.
         case 'blackHydraRemoteDesktopStop':
           stops++;
           return true;
@@ -62,7 +62,7 @@ void main() {
     expect(await input.start(storage), isTrue);
     expect(input.active, isTrue);
     expect(input.restoreTokenPersisted, isTrue);
-    expect(input.capabilities, 68);
+    expect(input.capabilities, 7);
     expect(input.supportsTouch, isTrue);
     expect(input.supportsAbsolutePointer, isFalse);
     expect(await storage.readKdeRemoteDesktopRestoreToken(),
