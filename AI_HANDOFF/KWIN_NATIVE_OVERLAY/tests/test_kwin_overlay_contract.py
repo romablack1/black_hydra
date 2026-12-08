@@ -70,7 +70,7 @@ need('"blackHydraKWinCaptureFailed"' in PATCHER and "PostResult([this, track_id,
      "Runtime capture failure must be delivered to Dart on the Flutter task runner")
 need("StopScreenCaptureForTrack" in PATCHER and "FlutterWebRTC::StopScreenCaptureForTrack" in PATCHER,
      "Track/stream disposal must route to the native capture owner")
-need("def repair_media_stream_lifecycle(plugin: Path" in PATCHER,
+need("def repair_media_stream_lifecycle(\n    plugin: Path," in PATCHER,
      "The patcher must repair lifecycle hooks in existing installations")
 need("repair_media_stream_lifecycle(plugin, backup_root=backup_root)" in PATCHER,
      "Fresh KWin overlay installation must use the same validated lifecycle repair")
