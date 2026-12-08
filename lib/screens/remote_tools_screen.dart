@@ -152,6 +152,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   RemoteStreamProfile _streamProfile = RemoteStreamProfile.smooth;
   bool _autoStartLive = false;
   bool _embedCursorInVideo = true;
+  bool _activeCursorEmbedded = false;
   Timer? _webrtcStatsTimer;
   String _webrtcStatsLine = '';
   bool _webrtcStatsUpdating = false;
@@ -446,6 +447,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _remoteScreenFrame.value = null;
         _webrtcNegotiating = false;
         _webrtcVideoReady = false;
+        _activeCursorEmbedded = false;
         _webrtcStatus = 'JPEG preview активен; LIVE запускается вручную.';
         _directAbsoluteInputUnavailable = false;
       });
@@ -560,6 +562,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _telemetry = const {};
         _webrtcNegotiating = false;
         _webrtcVideoReady = false;
+        _activeCursorEmbedded = false;
         _webrtcStatus = 'Видеопоток остановлен.';
         _audioListening = false;
         _audioHostAllowed = false;
@@ -789,6 +792,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     }
     setState(() {
       _webrtcNegotiating = true;
+      _activeCursorEmbedded = _embedCursorInVideo;
       _webrtcStatus = 'Запрашиваем WebRTC-видео у HOST…';
     });
     try {
@@ -802,6 +806,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       if (mounted) {
         setState(() {
           _webrtcNegotiating = false;
+          _activeCursorEmbedded = false;
           _webrtcStatus = 'Не удалось запросить видеопоток: $error';
         });
       }
@@ -858,9 +863,18 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     if (!mounted) return;
     final type = event['type']?.toString() ?? 'event';
     if (type == 'webrtc_offer') {
-      _webrtcNegotiating = true;
-      _webrtcStatus =
-          event['message']?.toString() ?? 'Получен SDP offer от HOST.';
+      final offeredCursorMode = event['cursorMode']?.toString();
+      setState(() {
+        // Use the effective mode acknowledged by HOST, not only the requested
+        // setting. This also handles a deliberate HOST-side environment override.
+        if (offeredCursorMode == 'embedded' ||
+            offeredCursorMode == 'metadata') {
+          _activeCursorEmbedded = offeredCursorMode == 'embedded';
+        }
+        _webrtcNegotiating = true;
+        _webrtcStatus =
+            event['message']?.toString() ?? 'Получен SDP offer от HOST.';
+      });
       unawaited(_acceptLiveVideoOffer(event));
       return;
     }
@@ -870,6 +884,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         setState(() {
           _webrtcNegotiating = false;
           _webrtcVideoReady = false;
+          _activeCursorEmbedded = false;
           _webrtcStatus = event['message']?.toString() ?? 'Ошибка WebRTC.';
         });
       }
@@ -901,9 +916,13 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       if (mounted) {
         setState(() {
           _webrtcStatus = event['message']?.toString() ?? state;
-          if (state == 'stopped' || state == 'capture_failed') {
+          if (state == 'stopped' ||
+              state == 'capture_failed' ||
+              state.toLowerCase().contains('failed') ||
+              state.toLowerCase().contains('closed')) {
             _webrtcNegotiating = false;
             _webrtcVideoReady = false;
+            _activeCursorEmbedded = false;
             _clearRemoteCursor();
           }
         });
@@ -2121,7 +2140,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   Future<void> _applyRemoteCursorEvent(Map<String, dynamic> event) async {
     // Embedded mode carries the pointer in the same RTP frame as the desktop.
     // Ignore metadata so it cannot create a second, unsynchronised cursor layer.
-    if (_embedCursorInVideo) return;
+    if (_activeCursorEmbedded) return;
     final current = _remoteCursor.value;
     final reportedWidth = (event['width'] as num?)?.toInt() ?? 0;
     final reportedHeight = (event['height'] as num?)?.toInt() ?? 0;
@@ -2198,7 +2217,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   void _predictCursorAt(Offset localPosition, Size surfaceSize) {
-    if (_embedCursorInVideo) return;
+    if (_activeCursorEmbedded) return;
     final remote = _mapSurfaceToDesktop(
       _screenPoint(localPosition),
       surfaceSize,
@@ -2219,7 +2238,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   void _predictTrackpadCursor(Offset delta, Size surfaceSize) {
-    if (_embedCursorInVideo) return;
+    if (_activeCursorEmbedded) return;
     final current = _remoteCursor.value;
     if (current == null || !current.visible) return;
     final frameWidth = current.frameWidth > 0
@@ -2253,7 +2272,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   Widget _remoteCursorOverlay(Size surfaceSize) {
-    if (_embedCursorInVideo) return const SizedBox.shrink();
+    if (_activeCursorEmbedded) return const SizedBox.shrink();
     return ValueListenableBuilder<_RemoteCursorState?>(
       valueListenable: _remoteCursor,
       builder: (context, cursor, _) {
@@ -3897,10 +3916,12 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                         style: const TextStyle(fontSize: 9),
                       ),
                       value: _embedCursorInVideo,
-                      onChanged: (value) {
-                        setState(() => _embedCursorInVideo = value);
-                        unawaited(_persistRemoteStreamSettings());
-                      },
+                      onChanged: _webrtcNegotiating || _webrtcVideoReady
+                          ? null
+                          : (value) {
+                              setState(() => _embedCursorInVideo = value);
+                              unawaited(_persistRemoteStreamSettings());
+                            },
                     ),
                   ],
                 ),

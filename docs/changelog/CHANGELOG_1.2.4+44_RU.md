@@ -26,3 +26,5 @@
 - Встроенный режим курсора не рисует поверх LIVE второй отдельный локальный overlay; входящие cursor metadata и локальное предсказание используются только в режиме отдельного слоя.
 - Trackpad сохраняет частоту около 60 Гц при активном EIS; процессный fallback без EIS остаётся ограничен 30 Гц, чтобы не создавать лишние процессы на каждом движении.
 - Ошибки чтения необязательных настроек потока не должны мешать загрузке сохранённого адреса HOST.
+
+- Client uses the effective cursor mode returned by HOST in the WebRTC offer; a client selection takes precedence over the environment fallback, and the mode control is locked during an active LIVE session.

@@ -754,6 +754,11 @@ void main() {
         };
         await _pumpRemoteScreen(tester, client, storage);
         await _connectToFakeClient(tester, client);
+        client.emit(<String, dynamic>{
+          'type': 'webrtc_offer',
+          'cursorMode': 'embedded',
+        });
+        await _pumpSeveral(tester, count: 2);
 
         client.emit(<String, dynamic>{
           'type': 'cursor',

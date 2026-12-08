@@ -1220,11 +1220,14 @@ class HydraHostServer extends ChangeNotifier {
     final adaptive = profile.adaptsToNetwork;
     final requestedCursorMode = message['cursorMode']?.toString();
     final environmentCursorMode = Platform.environment['BLACK_HYDRA_CURSOR_MODE'];
-    final cursorMode = environmentCursorMode == 'embedded' ||
-            environmentCursorMode == 'metadata'
+    // A current client request takes precedence. The environment is retained
+    // as a compatibility default for older clients that send no cursorMode.
+    final cursorMode = requestedCursorMode == 'embedded' ||
+            requestedCursorMode == 'metadata'
+        ? requestedCursorMode!
+        : environmentCursorMode == 'embedded' ||
+                environmentCursorMode == 'metadata'
         ? environmentCursorMode!
-        : requestedCursorMode == 'embedded'
-        ? 'embedded'
         : 'metadata';
     _webrtcVideoFirstFrameClients.remove(socket);
     final session = HydraWebRtcSession();
