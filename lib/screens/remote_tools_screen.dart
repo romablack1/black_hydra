@@ -898,7 +898,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     if (type == 'telemetry') {
       final capabilities = (event['remoteDesktopInputCapabilities'] as num?)?.toInt() ?? 0;
       final inputActive = event['remoteDesktopInputActive'] == true;
-      _remoteInputCapabilities = capabilities;
       _remoteTouchInputAvailable = inputActive && (capabilities & 4) != 0;
       _remoteRelativePointerAvailable = inputActive && (capabilities & 128) != 0;
       if (event['remoteDesktopInputSupported'] == true) {
