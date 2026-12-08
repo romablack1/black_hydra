@@ -279,6 +279,10 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
               : true;
         });
       }
+    } on Object {
+      // A malformed optional stream preference must not hide the saved host URL.
+    }
+    try {
       final saved = await _storage.readLastHostUrl();
       if (saved != null && saved.trim().isNotEmpty && mounted) {
         setState(() => _url.text = saved.trim());
@@ -2115,6 +2119,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   Future<void> _applyRemoteCursorEvent(Map<String, dynamic> event) async {
+    // Embedded mode carries the pointer in the same RTP frame as the desktop.
+    // Ignore metadata so it cannot create a second, unsynchronised cursor layer.
+    if (_embedCursorInVideo) return;
     final current = _remoteCursor.value;
     final reportedWidth = (event['width'] as num?)?.toInt() ?? 0;
     final reportedHeight = (event['height'] as num?)?.toInt() ?? 0;
@@ -2191,6 +2198,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   void _predictCursorAt(Offset localPosition, Size surfaceSize) {
+    if (_embedCursorInVideo) return;
     final remote = _mapSurfaceToDesktop(
       _screenPoint(localPosition),
       surfaceSize,
@@ -2211,6 +2219,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   void _predictTrackpadCursor(Offset delta, Size surfaceSize) {
+    if (_embedCursorInVideo) return;
     final current = _remoteCursor.value;
     if (current == null || !current.visible) return;
     final frameWidth = current.frameWidth > 0
@@ -2244,6 +2253,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   Widget _remoteCursorOverlay(Size surfaceSize) {
+    if (_embedCursorInVideo) return const SizedBox.shrink();
     return ValueListenableBuilder<_RemoteCursorState?>(
       valueListenable: _remoteCursor,
       builder: (context, cursor, _) {
@@ -2439,7 +2449,13 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _pendingMouseDx = (_pendingMouseDx + dx).clamp(-2000, 2000).toInt();
     _pendingMouseDy = (_pendingMouseDy + dy).clamp(-2000, 2000).toInt();
     if (_trackpadMoveTimer?.isActive == true) return;
-    _trackpadMoveTimer = Timer(const Duration(milliseconds: 16), () {
+    // EIS is a native in-session input path and can accept 60 Hz updates.
+    // Keep the process-based fallback at 30 Hz to avoid spawning helper
+    // processes excessively on desktops without an active EIS session.
+    final moveInterval = _remoteEisActive
+        ? const Duration(milliseconds: 16)
+        : const Duration(milliseconds: 33);
+    _trackpadMoveTimer = Timer(moveInterval, () {
       final pendingDx = _pendingMouseDx;
       final pendingDy = _pendingMouseDy;
       _pendingMouseDx = 0;
@@ -3831,6 +3847,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                         labelText: 'Профиль видеопотока',
                         isDense: true,
                         border: OutlineInputBorder(),
+                        helperText: 'Изменение применяется при следующем запуске LIVE.',
                       ),
                       items: RemoteStreamProfile.values
                           .map(
@@ -3857,7 +3874,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                         style: TextStyle(fontSize: 11),
                       ),
                       subtitle: const Text(
-                        'При включении HOST может запросить разрешение захвата экрана',
+                        'Применяется при следующем подключении. HOST может запросить разрешение захвата экрана',
                         style: TextStyle(fontSize: 9),
                       ),
                       value: _autoStartLive,
@@ -3875,8 +3892,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                       ),
                       subtitle: Text(
                         _embedCursorInVideo
-                            ? 'Курсор встроен в видеокадры — точнее синхронизация'
-                            : 'Отдельный слой курсора — форма остаётся независимой',
+                            ? 'Курсор в том же видеокадре; применяется при следующем запуске LIVE'
+                            : 'Отдельный слой курсора с локальным предсказанием',
                         style: const TextStyle(fontSize: 9),
                       ),
                       value: _embedCursorInVideo,

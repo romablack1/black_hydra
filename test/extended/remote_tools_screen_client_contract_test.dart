@@ -747,8 +747,50 @@ void main() {
     });
 
     testWidgets(
+      'embedded cursor mode never paints a second metadata overlay',
+      (tester) async {
+        storage.savedRemoteStreamSettings = <String, dynamic>{
+          'embedCursorInVideo': true,
+        };
+        await _pumpRemoteScreen(tester, client, storage);
+        await _connectToFakeClient(tester, client);
+
+        client.emit(<String, dynamic>{
+          'type': 'cursor',
+          'cursorId': 7,
+          'x': 220,
+          'y': 110,
+          'frameWidth': 1280,
+          'frameHeight': 720,
+          'hotspotX': 0,
+          'hotspotY': 0,
+          'visible': true,
+          'width': 2,
+          'height': 2,
+          'rgbaBase64': base64Encode(<int>[
+            255, 255, 255, 255,
+            255, 255, 255, 255,
+            255, 255, 255, 255,
+            255, 255, 255, 255,
+          ]),
+        });
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+        });
+        await _pumpSeveral(tester, count: 3);
+
+        expect(find.byKey(const ValueKey<String>('remote-cursor-overlay')), findsNothing);
+        expect(find.byType(RawImage), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'PipeWire cursor bitmap renders in its own overlay and reuses cached shape',
       (tester) async {
+        storage.savedRemoteStreamSettings = <String, dynamic>{
+          'embedCursorInVideo': false,
+        };
         await _pumpRemoteScreen(tester, client, storage);
         await _connectToFakeClient(tester, client);
 
