@@ -14,8 +14,8 @@
 #include <spa/param/format.h>
 #include <spa/buffer/buffer.h>
 #include <spa/buffer/meta.h>
-#include <spa/param/buffers.h>
 #include <spa/param/format-utils.h>
+#include <spa/param/meta.h>
 #include <spa/param/param.h>
 #include <spa/param/video/format-utils.h>
 #include <spa/param/video/raw.h>
@@ -458,7 +458,7 @@ bool KWinScreencastCapture::StartPipeWire(uint64_t object_serial,
 
   uint8_t pod_buffer[2048]{};
   spa_pod_builder builder = SPA_POD_BUILDER_INIT(pod_buffer, sizeof(pod_buffer));
-  const spa_pod* params[2] = {nullptr, nullptr};
+  const spa_pod* params[1] = {nullptr};
   // Keep the SPA POD arguments as named C++ objects. The SPA_RECTANGLE and
   // SPA_FRACTION macros expand to C compound literals, which are compiler
   // extensions in C++ and can fail under stricter C++ toolchains.
@@ -493,25 +493,11 @@ bool KWinScreencastCapture::StartPipeWire(uint64_t object_serial,
     StopPipeWire();
     return false;
   }
-  // Ask the PipeWire producer to attach SPA_META_Cursor to each buffer.
-  // This is independent of the video pixels and carries cursor coordinates,
-  // hotspot and (when changed) the cursor bitmap.
-  params[1] = static_cast<const spa_pod*>(spa_pod_builder_add_object(
-      &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
-      SPA_PARAM_BUFFERS_metaType,
-      SPA_POD_Int(static_cast<int32_t>(1u << SPA_META_Cursor))));
-  if (params[1] == nullptr) {
-    pw_thread_loop_unlock(pw_loop_);
-    if (error) *error = "Failed to build PipeWire cursor metadata request";
-    StopPipeWire();
-    return false;
-  }
-
   const int connect_result = pw_stream_connect(
       pw_stream_, PW_DIRECTION_INPUT, PW_ID_ANY,
       static_cast<pw_stream_flags>(PW_STREAM_FLAG_AUTOCONNECT |
                                    PW_STREAM_FLAG_MAP_BUFFERS),
-      params, 2);
+      params, 1);
   pw_thread_loop_unlock(pw_loop_);
   if (connect_result < 0) {
     if (error) *error = std::string("pw_stream_connect failed: ") +
@@ -599,6 +585,37 @@ void KWinScreencastCapture::PipeWireParamChanged(
     self->pw_width_ = raw.size.width;
     self->pw_height_ = raw.size.height;
     self->pw_format_valid_ = true;
+  }
+
+  // Request cursor metadata after the video format has been negotiated. This
+  // is PipeWire's consumer handshake: SPA_PARAM_Meta is applied with
+  // pw_stream_update_params(), not passed as an extra connect format.
+  uint8_t meta_pod_buffer[256]{};
+  spa_pod_builder meta_builder =
+      SPA_POD_BUILDER_INIT(meta_pod_buffer, sizeof(meta_pod_buffer));
+  const uint32_t min_cursor_meta =
+      sizeof(spa_meta_cursor) + sizeof(spa_meta_bitmap) + 4U;
+  const uint32_t default_cursor_meta =
+      sizeof(spa_meta_cursor) + sizeof(spa_meta_bitmap) + 64U * 64U * 4U;
+  const uint32_t max_cursor_meta =
+      sizeof(spa_meta_cursor) + sizeof(spa_meta_bitmap) + 256U * 256U * 4U;
+  const spa_pod* metadata_params[1] = {
+      static_cast<const spa_pod*>(spa_pod_builder_add_object(
+          &meta_builder, SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
+          SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Cursor),
+          SPA_PARAM_META_size,
+          SPA_POD_CHOICE_RANGE_Int(default_cursor_meta,
+                                  min_cursor_meta, max_cursor_meta)))};
+  if (metadata_params[0] == nullptr) {
+    self->SetStartupFailed("Failed to build PipeWire SPA_META_Cursor request");
+    return;
+  }
+  const int metadata_result =
+      pw_stream_update_params(self->pw_stream_, metadata_params, 1);
+  if (metadata_result < 0) {
+    self->SetStartupFailed(std::string("PipeWire cursor metadata request failed: ") +
+                           spa_strerror(metadata_result));
+    return;
   }
   self->startup_cv_.notify_all();
 }
