@@ -239,8 +239,10 @@ class HydraHostServer extends ChangeNotifier {
     AppStorage? storage,
     HydraLinuxSystemAudioCapture? systemAudioCapture,
     HydraRemoteMicrophoneSink? remoteMicrophonePlayback,
+    HydraWebRtcSession Function()? webrtcSessionFactory,
   }) : _providedDropDirectory = dropDirectory,
        _storage = storage,
+       _webrtcSessionFactory = webrtcSessionFactory ?? HydraWebRtcSession.new,
        _remoteDesktopInput = KdeRemoteDesktopInput(),
        _systemAudioCapture =
            systemAudioCapture ?? HydraLinuxSystemAudioCapture(),
@@ -249,6 +251,7 @@ class HydraHostServer extends ChangeNotifier {
 
   final Directory? _providedDropDirectory;
   final AppStorage? _storage;
+  final HydraWebRtcSession Function() _webrtcSessionFactory;
   final KdeRemoteDesktopInput _remoteDesktopInput;
   final HydraLinuxSystemAudioCapture _systemAudioCapture;
   final HydraRemoteMicrophoneSink _remoteMicrophonePlayback;
@@ -257,6 +260,10 @@ class HydraHostServer extends ChangeNotifier {
   final Set<WebSocket> _clients = <WebSocket>{};
   final Map<WebSocket, HydraWebRtcSession> _webrtcSessions =
       <WebSocket, HydraWebRtcSession>{};
+  // KWin/PipeWire is a process-wide single-capture resource. Keep this future
+  // until native track/stream disposal and PipeWire thread joins have finished;
+  // a newly connected WebSocket must not claim the capture slot too early.
+  Future<void>? _webrtcCaptureStopFuture;
   // PeerConnection/ICE connectivity is not proof that the client decoded a
   // video frame. Keep the JPEG fallback until the client renderer confirms it.
   final Set<WebSocket> _webrtcVideoFirstFrameClients = <WebSocket>{};
@@ -1186,6 +1193,16 @@ class HydraHostServer extends ChangeNotifier {
     WebSocket socket,
     Map<String, dynamic> message,
   ) async {
+    // Socket onDone/onError and native capture-failure callbacks can initiate
+    // teardown outside that socket's ordered message queue. Wait for the
+    // previous session's actual close(), not merely its removal from the map.
+    final previousStop = _webrtcCaptureStopFuture;
+    if (previousStop != null) {
+      _addLog(
+        'Ожидаю полного освобождения предыдущего KWin/PipeWire LIVE-захвата.',
+      );
+      await previousStop;
+    }
     if (!_captureEnabled) {
       throw StateError(
         'HOST не разрешил захват экрана. Включи «Разрешить захват экрана» на HOST.',
@@ -1230,7 +1247,7 @@ class HydraHostServer extends ChangeNotifier {
         ? environmentCursorMode!
         : 'metadata';
     _webrtcVideoFirstFrameClients.remove(socket);
-    final session = HydraWebRtcSession();
+    final session = _webrtcSessionFactory();
     session.onCaptureFailed = (reason) {
       if (!identical(_webrtcSessions[socket], session)) return;
       _addLog(
@@ -1321,47 +1338,85 @@ class HydraHostServer extends ChangeNotifier {
         level: 'success',
       );
     } on Object {
-      _webrtcSessions.remove(socket);
-      await session.close();
-      if (_captureEnabled) _scheduleNextDesktopCapture();
+      // Do not release the process-wide slot before native close() has
+      // stopped KWin/PipeWire and removed the local video track.
+      await _closeWebRtcSession(socket, session, notifyClient: false);
       rethrow;
     }
   }
 
   Future<void> _stopWebRtcSession(WebSocket socket) async {
-    final session = _webrtcSessions.remove(socket);
-    _webrtcVideoFirstFrameClients.remove(socket);
-    if (session == null) return;
+    final session = _webrtcSessions[socket];
+    if (session == null) {
+      // Another teardown may already be closing this HOST-wide capture.
+      final pending = _webrtcCaptureStopFuture;
+      if (pending != null) await pending;
+      return;
+    }
+    await _closeWebRtcSession(socket, session);
+  }
+
+  Future<void> _closeWebRtcSession(
+    WebSocket socket,
+    HydraWebRtcSession session, {
+    bool notifyClient = true,
+  }) async {
+    // There is only one native desktop capture slot per HOST. If another
+    // callback is already closing it, wait and then check whether this exact
+    // session still owns the map entry before attempting another close.
+    final pending = _webrtcCaptureStopFuture;
+    if (pending != null) {
+      await pending;
+      if (!identical(_webrtcSessions[socket], session)) return;
+    }
+
+    final completed = Completer<void>();
+    final stopping = completed.future;
+    _webrtcCaptureStopFuture = stopping;
     try {
       await session.close();
     } on Object catch (error) {
       _addLog('Ошибка остановки WebRTC-сессии: $error', level: 'warning');
-    }
-    _sendTo(socket, {
-      'type': 'webrtc_status',
-      'state': 'stopped',
-      'message': 'Видеопоток остановлен.',
-    });
-    _addLog('WebRTC-сессия клиента ${socket.hashCode} остановлена.');
-    if (_captureEnabled && _webrtcSessions.isEmpty) {
-      _scheduleNextDesktopCapture();
+    } finally {
+      // Keep the session visible to new starts until close() has completed.
+      // Its native track disposal calls StopScreenCaptureForTrack(), which
+      // joins the KWin and PipeWire workers before the slot can be reused.
+      if (identical(_webrtcSessions[socket], session)) {
+        _webrtcSessions.remove(socket);
+      }
+      _webrtcVideoFirstFrameClients.remove(socket);
+      if (notifyClient && _clients.contains(socket)) {
+        _sendTo(socket, {
+          'type': 'webrtc_status',
+          'state': 'stopped',
+          'message': 'Видеопоток остановлен.',
+        });
+      }
+      _addLog('WebRTC-сессия клиента ${socket.hashCode} остановлена.');
+      if (_captureEnabled && _webrtcSessions.isEmpty) {
+        _scheduleNextDesktopCapture();
+      }
+      if (identical(_webrtcCaptureStopFuture, stopping)) {
+        _webrtcCaptureStopFuture = null;
+      }
+      if (!completed.isCompleted) completed.complete();
     }
   }
 
   Future<void> _stopAllWebRtcSessions() async {
-    final sessions = _webrtcSessions.values.toList(growable: false);
-    _webrtcSessions.clear();
-    _webrtcVideoFirstFrameClients.clear();
-    for (final session in sessions) {
-      try {
-        await session.close();
-      } on Object catch (error) {
-        _addLog(
-          'Ошибка закрытия WebRTC при остановке HOST: $error',
-          level: 'warning',
-        );
-      }
+    final sessions = _webrtcSessions.entries.toList(growable: false);
+    for (final entry in sessions) {
+      await _closeWebRtcSession(
+        entry.key,
+        entry.value,
+        notifyClient: false,
+      );
     }
+    // A disconnect callback may have started teardown just before this
+    // shutdown path reached the map snapshot.
+    final pending = _webrtcCaptureStopFuture;
+    if (pending != null) await pending;
+    _webrtcVideoFirstFrameClients.clear();
   }
 
   Future<void> _handleClientMessage(WebSocket socket, dynamic raw) async {
