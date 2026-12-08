@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: black-hydra-build-${ github.ref }
+  group: black-hydra-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -157,9 +157,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${ runner.os }-gradle-${ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            ${ runner.os }-gradle-
+            ${{ runner.os }}-gradle-
       - run: flutter pub get
       - name: Build Android APK and App Bundle
         run: |
