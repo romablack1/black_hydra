@@ -28,10 +28,14 @@ case "$HOST" in
   *) echo "Unsupported build host: $HOST" >&2; exit 2 ;;
 esac
 
-FLUTTER=$(command -v flutter || true)
-DART=$(command -v dart || true)
-[[ -n "$FLUTTER" && -x "$FLUTTER" ]] || { echo "Flutter not found in PATH." >&2; exit 1; }
-[[ -n "$DART" && -x "$DART" ]] || { echo "Dart not found in PATH." >&2; exit 1; }
+FLUTTER_BIN=$(printenv FLUTTER_BIN || true)
+[[ -x "$FLUTTER_BIN" ]] || FLUTTER_BIN="$HOME/dev/flutter/bin/flutter"
+[[ -x "$FLUTTER_BIN" ]] || FLUTTER_BIN=$(command -v flutter || true)
+DART_BIN=$(printenv DART_BIN || true)
+[[ -x "$DART_BIN" ]] || DART_BIN="$(dirname "$FLUTTER_BIN")/dart"
+[[ -x "$DART_BIN" ]] || DART_BIN=$(command -v dart || true)
+[[ -n "$FLUTTER_BIN" && -x "$FLUTTER_BIN" ]] || { echo "Flutter not found. Set FLUTTER_BIN or add Flutter to PATH." >&2; exit 1; }
+[[ -n "$DART_BIN" && -x "$DART_BIN" ]] || { echo "Dart not found. Set DART_BIN or add Dart to PATH." >&2; exit 1; }
 
 VERSION=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '"' | tr -d "'")
 [[ -n "$VERSION" ]] || { echo "Cannot read version from pubspec.yaml." >&2; exit 1; }
@@ -56,30 +60,30 @@ run() {
   "$@"
 }
 
-run "Flutter dependencies" flutter pub get
+run "Flutter dependencies" "$FLUTTER_BIN" pub get
 if (( VERIFY )); then
-  run "Flutter analyze" flutter analyze --no-fatal-infos
-  run "Full tests" flutter test --no-pub --concurrency=1
+  run "Flutter analyze" "$FLUTTER_BIN" analyze --no-fatal-infos
+  run "Full tests" "$FLUTTER_BIN" test --no-pub --concurrency=1
 fi
 
 case " $TARGETS " in
   *" linux "*)
-    run "Linux x64 release" flutter build linux --release --no-pub
+    run "Linux x64 release" "$FLUTTER_BIN" build linux --release --no-pub
     test -x build/linux/x64/release/bundle/black_hydra
     tar -C build/linux/x64/release -czf "$OUT/BLACK_HYDRA_${VERSION}_linux_x64.tar.gz" bundle
     ;;
 esac
 case " $TARGETS " in
   *" android "*)
-    run "Android APK" flutter build apk --release --no-pub
-    run "Android App Bundle" flutter build appbundle --release --no-pub
+    run "Android APK" "$FLUTTER_BIN" build apk --release --no-pub
+    run "Android App Bundle" "$FLUTTER_BIN" build appbundle --release --no-pub
     install -m 0644 build/app/outputs/flutter-apk/app-release.apk "$OUT/BLACK_HYDRA_${VERSION}_android.apk"
     install -m 0644 build/app/outputs/bundle/release/app-release.aab "$OUT/BLACK_HYDRA_${VERSION}_android.aab"
     ;;
 esac
 case " $TARGETS " in
   *" macos "*)
-    run "macOS release" flutter build macos --release --no-pub
+    run "macOS release" "$FLUTTER_BIN" build macos --release --no-pub
     APP="build/macos/Build/Products/Release/Runner.app"
     test -d "$APP"
     ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/BLACK_HYDRA_${VERSION}_macos.zip"
@@ -87,7 +91,7 @@ case " $TARGETS " in
 esac
 case " $TARGETS " in
   *" ios "*)
-    run "iOS unsigned release" flutter build ios --release --no-codesign --no-pub
+    run "iOS unsigned release" "$FLUTTER_BIN" build ios --release --no-codesign --no-pub
     APP="build/ios/iphoneos/Runner.app"
     test -d "$APP"
     TMP=$(mktemp -d)
