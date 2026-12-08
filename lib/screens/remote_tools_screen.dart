@@ -1120,6 +1120,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           _audioStatus = 'HOST разрешил звук; подключаем аудиопоток…';
           unawaited(_setAudioListening(true));
         } else {
+          _audioGeneration++;
           _audioListening = false;
           unawaited(_audioPlayback.stop());
           _audioStatus = 'HOST отключил передачу системного звука.';
@@ -1221,6 +1222,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
               })
               .catchError((Object error) {
                 if (!mounted) return;
+                _audioGeneration++;
                 setState(() {
                   _audioListening = false;
                   _audioStatus = 'Ошибка воспроизведения: $error';
@@ -1248,6 +1250,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         setState(() {
           _audioHostAllowed = allowed;
           if (!allowed) {
+            _audioGeneration++;
             _audioListening = false;
             _audioStatus = 'HOST отключил передачу системного звука.';
           } else {
@@ -1258,6 +1261,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       if (allowed && Platform.isAndroid && _connected) {
         unawaited(_setAudioListening(true));
       } else if (!allowed) {
+        _audioGeneration++;
         _audioListening = false;
         unawaited(_audioPlayback.stop());
       }
@@ -1265,6 +1269,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     }
     if (type == 'audio_status') {
       final enabled = event['enabled'] == true;
+      if (!enabled) _audioGeneration++;
       if (mounted) {
         setState(() {
           _audioHostAllowed = event['allowed'] == true;
