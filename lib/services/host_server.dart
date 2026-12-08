@@ -1240,6 +1240,13 @@ class HydraHostServer extends ChangeNotifier {
     session.onIceCandidate = (candidate) {
       _sendTo(socket, {'type': 'webrtc_ice_candidate', 'candidate': candidate});
     };
+    session.onCursorMetadata = (metadata) {
+      if (!identical(_webrtcSessions[socket], session)) return;
+      final update = Map<String, dynamic>.from(metadata);
+      final rgba = update.remove('rgba');
+      if (rgba is List) update['rgbaBase64'] = base64Encode(rgba.cast<int>());
+      _sendTo(socket, <String, dynamic>{'type': 'cursor', ...update});
+    };
     session.onStateChanged = () {
       final state = session.connectionState;
       _sendTo(socket, {'type': 'webrtc_status', 'state': state});
@@ -1279,6 +1286,9 @@ class HydraHostServer extends ChangeNotifier {
         width: width,
         height: height,
         maxBitrate: maxBitrate,
+        cursorMode: Platform.environment['BLACK_HYDRA_CURSOR_MODE'] == 'embedded'
+            ? 'embedded'
+            : 'metadata',
       );
       final offer = await session.createOffer();
       _sendTo(socket, {

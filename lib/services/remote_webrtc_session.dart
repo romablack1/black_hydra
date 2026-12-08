@@ -16,10 +16,13 @@ class HydraWebRtcSession {
     : _nativeEventsOverride = nativeEvents;
 
   static const String _kwinCaptureFailedEvent = 'blackHydraKWinCaptureFailed';
+  static const String _kwinCursorMetadataEvent = 'blackHydraCursorMetadata';
   final Stream<Map<String, dynamic>>? _nativeEventsOverride;
   StreamSubscription<Map<String, dynamic>>? _nativeEventSubscription;
   final Map<String, String> _pendingNativeCaptureFailures =
       <String, String>{};
+  final Map<String, Map<String, dynamic>> _pendingNativeCursorMetadata =
+      <String, Map<String, dynamic>>{};
   bool _nativeCaptureFailureReported = false;
   /// Public STUN discovery for direct peer-to-peer paths. Networks with
   /// symmetric NAT or blocked UDP still require a configured TURN relay.
@@ -50,6 +53,7 @@ class HydraWebRtcSession {
   void Function()? onFirstFrameRendered;
   void Function(Map<String, dynamic> candidate)? onIceCandidate;
   void Function(String reason)? onCaptureFailed;
+  void Function(Map<String, dynamic> cursor)? onCursorMetadata;
 
   String get connectionState => _connectionState;
   bool get firstFrameRendered => _firstFrameRendered;
@@ -214,6 +218,7 @@ class HydraWebRtcSession {
     int width = 1280,
     int height = 720,
     int maxBitrate = 8000000,
+    String cursorMode = 'metadata',
   }) => _enqueue<void>(
     () => _startHostCapture(
       iceServers: iceServers,
@@ -221,6 +226,7 @@ class HydraWebRtcSession {
       width: width,
       height: height,
       maxBitrate: maxBitrate,
+      cursorMode: cursorMode,
     ),
   );
 
@@ -230,6 +236,7 @@ class HydraWebRtcSession {
     int width = 1280,
     int height = 720,
     int maxBitrate = 8000000,
+    String cursorMode = 'metadata',
   }) async {
     _ensureAvailable();
     await _ensurePeer(iceServers);
@@ -237,6 +244,7 @@ class HydraWebRtcSession {
     _lastError = null;
     _nativeCaptureFailureReported = false;
     _pendingNativeCaptureFailures.clear();
+    _pendingNativeCursorMetadata.clear();
     _nativeEventSubscription ??= (
       _nativeEventsOverride ??
       FlutterWebRTCEventChannel.instance.handleEvents.stream
@@ -252,6 +260,11 @@ class HydraWebRtcSession {
           'frameRate': <String, dynamic>{'ideal': frameRate, 'max': frameRate},
           'width': <String, dynamic>{'ideal': width},
           'height': <String, dynamic>{'ideal': height},
+          if (Platform.isLinux)
+            'blackHydraCursorMode':
+                (Platform.environment['BLACK_HYDRA_CURSOR_MODE'] == 'embedded'
+                    ? 'embedded'
+                    : cursorMode),
           // flutter_webrtc 1.7.0's Linux getDisplayMedia implementation
           // defaults its native desktop capturer to 30 FPS and only reads
           // video.mandatory.frameRate. Keep ideal/max for modern platform
@@ -278,6 +291,7 @@ class HydraWebRtcSession {
       }
       _localStream = stream;
       _consumePendingNativeCaptureFailures(stream);
+      _consumePendingNativeCursorMetadata(stream);
       for (final track in stream.getVideoTracks()) {
         _ensureCurrentPeer(peer);
         await peer.addTrack(track, stream);
@@ -306,6 +320,19 @@ class HydraWebRtcSession {
   }
 
   void _handleNativeCaptureEvent(Map<String, dynamic> envelope) {
+    final dynamic cursorPayload = envelope[_kwinCursorMetadataEvent];
+    if (cursorPayload is Map) {
+      final cursor = Map<String, dynamic>.from(cursorPayload);
+      final trackId = cursor['trackId']?.toString() ?? '';
+      if (trackId.isNotEmpty) {
+        final stream = _localStream;
+        if (stream == null) {
+          _pendingNativeCursorMetadata[trackId] = cursor;
+        } else if (stream.getVideoTracks().any((track) => track.id == trackId)) {
+          onCursorMetadata?.call(cursor);
+        }
+      }
+    }
     final dynamic payload = envelope[_kwinCaptureFailedEvent];
     if (payload is! Map) return;
     final trackId = payload['trackId']?.toString() ?? '';
@@ -321,6 +348,14 @@ class HydraWebRtcSession {
     _reportNativeCaptureFailure(reason);
   }
 
+  void _consumePendingNativeCursorMetadata(MediaStream stream) {
+    final activeTrackIds = stream.getVideoTracks().map((track) => track.id).toSet();
+    for (final entry in _pendingNativeCursorMetadata.entries) {
+      if (activeTrackIds.contains(entry.key)) onCursorMetadata?.call(entry.value);
+    }
+    _pendingNativeCursorMetadata.clear();
+  }
+
   void _consumePendingNativeCaptureFailures(MediaStream stream) {
     if (_nativeCaptureFailureReported) return;
     final activeTrackIds = stream.getVideoTracks().map((track) => track.id).toSet();
@@ -331,6 +366,7 @@ class HydraWebRtcSession {
       }
     }
     _pendingNativeCaptureFailures.clear();
+    _pendingNativeCursorMetadata.clear();
   }
 
   void _reportNativeCaptureFailure(String reason) {
@@ -351,6 +387,7 @@ class HydraWebRtcSession {
     final subscription = _nativeEventSubscription;
     _nativeEventSubscription = null;
     _pendingNativeCaptureFailures.clear();
+    _pendingNativeCursorMetadata.clear();
     if (subscription != null) await subscription.cancel();
   }
 
