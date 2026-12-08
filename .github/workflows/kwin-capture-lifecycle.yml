@@ -49,11 +49,11 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \\
-            clang cmake ninja-build pkg-config meson git curl \\
-            liblzma-dev libgtk-3-dev libglib2.0-dev \\
-            libpulse-dev libpipewire-0.3-dev \\
-            libwayland-dev libwayland-bin wayland-protocols \\
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config meson git curl \
+            liblzma-dev libgtk-3-dev libglib2.0-dev \
+            libpulse-dev libpipewire-0.3-dev \
+            libwayland-dev libwayland-bin wayland-protocols \
             libxkbcommon-dev libevdev-dev
 
       - name: Build and install libei 1.6.0
@@ -62,13 +62,13 @@ jobs:
           set -Eeuo pipefail
           SOURCE_DIR="$RUNNER_TEMP/libei-1.6.0"
           BUILD_DIR="$RUNNER_TEMP/libei-build"
-          curl --fail --location --retry 3 \\
-            https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz \\
+          curl --fail --location --retry 3 \
+            https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz \
             --output "$RUNNER_TEMP/libei-1.6.0.tar.gz"
           mkdir -p "$SOURCE_DIR"
           tar -xzf "$RUNNER_TEMP/libei-1.6.0.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
-          meson setup "$BUILD_DIR" "$SOURCE_DIR" \\
-            --prefix=/usr/local --buildtype=release \\
+          meson setup "$BUILD_DIR" "$SOURCE_DIR" \
+            --prefix=/usr/local --buildtype=release \
             -Dtests=disabled -Dlibei=enabled -Dlibeis=disabled -Dliboeffis=disabled
           meson compile -C "$BUILD_DIR"
           sudo meson install -C "$BUILD_DIR"
@@ -91,10 +91,10 @@ jobs:
           python3 AI_HANDOFF/KWIN_NATIVE_OVERLAY/tests/test_overlay_patcher.py
       - name: Run WebSocket reconnect and WebRTC lifecycle regression tests
         run: |
-          flutter test --no-pub --concurrency=1 --reporter expanded \\
-            test/extended/host_server_websocket_contract_test.dart \\
-            test/extended/host_server_lifecycle_test.dart \\
-            test/extended/host_server_preview_lifecycle_test.dart \\
+          flutter test --no-pub --concurrency=1 --reporter expanded \
+            test/extended/host_server_websocket_contract_test.dart \
+            test/extended/host_server_lifecycle_test.dart \
+            test/extended/host_server_preview_lifecycle_test.dart \
             test/extended/remote_webrtc_session_lifecycle_test.dart
       - name: Build Linux release
         run: flutter build linux --release --no-pub
