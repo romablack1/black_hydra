@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/hydra_splash_background" />
-    <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@drawable/black_hydra_splash_icon" />
-    </item>
-</layer-list>

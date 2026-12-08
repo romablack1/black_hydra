@@ -1,4 +1,0 @@
-PART 1 OF 2
-SCOPE: Native KWin v6 screen capture and PipeWire-to-WebRTC video source integration.
-STATUS: Implemented in source overlay; not yet compiled in the user's project or runtime-tested on Plasma Wayland.
-NOT INCLUDED: RemoteDesktop/EIS persistent input; restore-token policy; UI runtime failure recovery; Android/macOS/Windows changes.

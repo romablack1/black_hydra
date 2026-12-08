@@ -65,6 +65,7 @@ void main() {
     expect(input.capabilities, 7);
     expect(input.supportsTouch, isTrue);
     expect(input.supportsAbsolutePointer, isFalse);
+    expect(input.supportsRelativePointer, isFalse);
     expect(await storage.readKdeRemoteDesktopRestoreToken(),
         'rotated-restore-token-one');
     expect(starts, 1);
@@ -75,6 +76,36 @@ void main() {
     // Stopping the portal session does not delete the persisted one-use token.
     expect(await storage.readKdeRemoteDesktopRestoreToken(),
         'rotated-restore-token-one');
+  });
+
+  test('reports relative pointer when EIS omits absolute pointer and touch', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'initialize':
+          return null;
+        case 'blackHydraRemoteDesktopStart':
+          return <String, Object?>{
+            'ok': true,
+            'persistent': false,
+            'devices': 3,
+            'restoreToken': '',
+            'error': '',
+          };
+        case 'blackHydraRemoteDesktopCapabilities':
+          return 131; // Generic pointer + keyboard + relative pointer.
+        case 'blackHydraRemoteDesktopStop':
+          return true;
+        default:
+          return null;
+      }
+    });
+    final input = KdeRemoteDesktopInput(isSupportedOverride: true);
+    expect(await input.start(storage), isTrue);
+    expect(input.supportsAbsolutePointer, isFalse);
+    expect(input.supportsTouch, isFalse);
+    expect(input.supportsRelativePointer, isTrue);
+    await input.stop();
   });
 
   test('prevents a second start while the first portal request is pending', () async {

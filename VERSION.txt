@@ -1,4 +1,0 @@
-BLACK HYDRA
-Version: 1.2.4+39
-Base: 1.2.4+38
-Release: Linux renderer stability: disable Impeller on Linux; retain JPEG-to-LIVE handoff

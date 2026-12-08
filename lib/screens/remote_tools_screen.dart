@@ -155,6 +155,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   DateTime? _lastDecodedFramesAt;
   bool _directAbsoluteInputUnavailable = false;
   bool _remoteTouchInputAvailable = false;
+  bool _remoteRelativePointerAvailable = false;
   String _webrtcStatus =
       'Ожидаем разрешение захвата экрана на HOST и WebRTC-соединение.';
   bool _audioListening = false;
@@ -883,7 +884,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _queueUiFlush();
         _toast(_remoteTouchInputAvailable
             ? 'Direct: абсолютный указатель недоступен; использую EIS Touch.'
-            : 'Direct: $message');
+            : (_remoteRelativePointerAvailable
+                ? 'Direct: абсолютный указатель недоступен; использую относительный EIS pointer.'
+                : 'Direct: $message'));
       }
       return;
     }
@@ -897,9 +900,10 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       final inputActive = event['remoteDesktopInputActive'] == true;
       _remoteInputCapabilities = capabilities;
       _remoteTouchInputAvailable = inputActive && (capabilities & 4) != 0;
-      if (event['remoteDesktopInputSupported'] == true && inputActive &&
-          (capabilities & 64) == 0) {
-        _directAbsoluteInputUnavailable = true;
+      _remoteRelativePointerAvailable = inputActive && (capabilities & 128) != 0;
+      if (event['remoteDesktopInputSupported'] == true) {
+        _directAbsoluteInputUnavailable =
+            !inputActive || (capabilities & 64) == 0;
       }
       _pendingTelemetry = event;
       _queueUiFlush();
@@ -2344,6 +2348,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         if (!_directAbsoluteInputUnavailable) {
           _predictCursorAt(event.localPosition, surfaceSize);
           _queueDirectMove(event.localPosition, surfaceSize);
+        } else if (_remoteTouchInputAvailable) {
+          _predictCursorAt(event.localPosition, surfaceSize);
+        } else if (_remoteRelativePointerAvailable) {
+          _queueTrackpadMove((delta.dx * 2.2).round(), (delta.dy * 2.2).round());
+          _predictTrackpadCursor(delta, surfaceSize);
         }
       }
       return;
@@ -2376,7 +2385,12 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     if (client == null || !_connected) return;
     unawaited(
       client.clickMouse(button).then<void>((_) {}).catchError((Object error) {
-        if (mounted) _toast('Клик мыши: $error');
+        if (!mounted) return;
+        if (error is TimeoutException) {
+          _toast('HOST не подтвердил клик за 12 секунд. Клик мог уже выполниться; не повторяй нажатие сразу.');
+        } else {
+          _toast('Клик мыши: $error');
+        }
       }),
     );
   }
@@ -2456,6 +2470,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _sendTrackpadClick('left');
       } else if (_directAbsoluteInputUnavailable && _remoteTouchInputAvailable) {
         _sendDirectTouchGesture('tap', start, event.localPosition, surfaceSize);
+      } else if (_directAbsoluteInputUnavailable && _remoteRelativePointerAvailable) {
+        _sendTrackpadClick('left');
       } else {
         final remote = _mapSurfaceToDesktop(_screenPoint(event.localPosition), surfaceSize);
         _sendDirectClick(remote, 'left', surfaceSize);
@@ -2463,6 +2479,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     } else if (before == 1 && !_hadMultiPointer) {
       if (!_trackpadEnabled && _directAbsoluteInputUnavailable && _remoteTouchInputAvailable) {
         _sendDirectTouchGesture('swipe', start, event.localPosition, surfaceSize);
+      } else if (!_trackpadEnabled && _directAbsoluteInputUnavailable && _remoteRelativePointerAvailable) {
+        // Relative EIS movement was already sent during the drag.
       } else {
         _flushDirectMove();
       }
@@ -2470,7 +2488,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
     if (_pointerCount == 0) {
       if (_hadMultiPointer && !_multiPointerMoved && _maxPointerTravel < 14) {
-        if (_trackpadEnabled) {
+        if (_trackpadEnabled ||
+            (_directAbsoluteInputUnavailable && _remoteRelativePointerAvailable)) {
           _sendTrackpadClick('right');
         } else {
           final remote = _mapSurfaceToDesktop(
@@ -2509,10 +2528,14 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   void _sendDirectClick(Offset remote, String button, Size surfaceSize) {
     _directMoveTimer?.cancel();
     if (_directAbsoluteInputUnavailable) {
-      final hostError = _telemetry['remoteDesktopInputError']?.toString();
-      _toast(_remoteTouchInputAvailable
-          ? 'Для этого действия используй EIS Touch: коснись экрана или проведи одним пальцем.'
-          : (hostError?.isNotEmpty == true ? hostError! : 'HOST не предоставил абсолютный EIS pointer. Используй Trackpad.'));
+      if (_remoteRelativePointerAvailable) {
+        _sendTrackpadClick(button);
+      } else {
+        final hostError = _telemetry['remoteDesktopInputError']?.toString();
+        _toast(_remoteTouchInputAvailable
+            ? 'Для этого действия используй EIS Touch: коснись экрана или проведи одним пальцем.'
+            : (hostError?.isNotEmpty == true ? hostError! : 'HOST не предоставил абсолютный или относительный EIS pointer.'));
+      }
       return;
     }
     _directMoveTimer = null;

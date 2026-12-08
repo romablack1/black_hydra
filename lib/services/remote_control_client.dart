@@ -374,7 +374,7 @@ class HydraRemoteClient implements RemoteToolsClient {
     final result = await request({
       'type': 'mouse_click',
       'button': button,
-    }, timeout: const Duration(seconds: 8));
+    }, timeout: const Duration(seconds: 12));
     if (result['ok'] != true)
       throw StateError(
         result['message']?.toString() ?? 'Хост не выполнил щелчок мыши.',

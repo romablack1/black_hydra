@@ -366,7 +366,6 @@ class HydraWebRtcSession {
       }
     }
     _pendingNativeCaptureFailures.clear();
-    _pendingNativeCursorMetadata.clear();
   }
 
   void _reportNativeCaptureFailure(String reason) {

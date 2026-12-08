@@ -34,6 +34,7 @@ class KdeRemoteDesktopInput {
   String? get lastError => _lastError;
   bool get supportsAbsolutePointer => (_capabilities & 64) != 0;
   bool get supportsTouch => (_capabilities & 4) != 0;
+  bool get supportsRelativePointer => (_capabilities & 128) != 0;
 
   bool get isSupported => _isSupportedOverride ??
       (Platform.isLinux &&

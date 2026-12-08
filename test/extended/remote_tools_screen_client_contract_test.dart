@@ -766,6 +766,53 @@ void main() {
     );
 
     testWidgets(
+      'Direct falls back to relative EIS pointer when absolute is not available',
+      (tester) async {
+        await _pumpRemoteScreen(tester, client, storage);
+        await _connectToFakeClient(tester, client);
+        client.emit(<String, dynamic>{
+          'type': 'telemetry',
+          'remoteDesktopInputSupported': true,
+          'remoteDesktopInputActive': true,
+          'remoteDesktopInputCapabilities': 131,
+          'remoteDesktopInputError': '',
+        });
+        await _pumpSeveral(tester, count: 4);
+        await tester.tap(find.text('Direct'));
+        await tester.pump();
+
+        final surface = find.byWidgetPredicate(
+          (widget) =>
+              widget is Listener &&
+              widget.onPointerDown != null &&
+              widget.onPointerMove != null &&
+              widget.onPointerUp != null,
+        );
+        final gesture = await tester.startGesture(tester.getCenter(surface));
+        await gesture.moveBy(const Offset(20, 10));
+        await tester.pump(const Duration(milliseconds: 60));
+        await gesture.up();
+        await _pumpSeveral(tester, count: 4);
+
+        expect(
+          client.commands.any((message) => message['type'] == 'mouse_move'),
+          isTrue,
+        );
+        expect(
+          client.commands.any((message) => message['type'] == 'mouse_move_absolute'),
+          isFalse,
+        );
+        await tester.tap(surface);
+        await _pumpSeveral(tester, count: 4);
+        expect(
+          client.commands.any((message) => message['type'] == 'mouse_click'),
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'trackpad move is throttled and emits relative pointer deltas',
       (tester) async {
         await _pumpRemoteScreen(tester, client, storage);
