@@ -1361,6 +1361,10 @@ class HydraHostServer extends ChangeNotifier {
     HydraWebRtcSession session, {
     bool notifyClient = true,
   }) async {
+    // A shutdown snapshot or duplicate native callback may hold a stale entry
+    // after another teardown has already completed.
+    if (!identical(_webrtcSessions[socket], session)) return;
+
     // There is only one native desktop capture slot per HOST. If another
     // callback is already closing it, wait and then check whether this exact
     // session still owns the map entry before attempting another close.
