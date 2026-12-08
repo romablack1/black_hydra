@@ -1,5 +1,50 @@
 # Сборка BLACK HYDRA
 
+## Единая сборка всех платформ через GitHub Actions
+
+Основной CI workflow: `.github/workflows/build-all-platforms.yml`. Он запускается после push в `main` или вручную через **GitHub → Actions → Build all platforms → Run workflow**.
+
+Платформы собираются независимыми jobs, поэтому сбой одной ОС не пропускает остальные:
+
+| Job | Артефакт |
+|---|---|
+| Linux x86_64 | `BLACK_HYDRA_<version>_linux_x64.tar.gz` |
+| Windows x86_64 | `BLACK_HYDRA_<version>_windows_x64.zip` |
+| Android | APK и AAB |
+| macOS | ZIP с `.app`, без Developer ID подписи/нотариализации |
+| iOS | ZIP с `Runner.app`, без Apple подписи |
+
+Артефакты скачиваются в карточке конкретного запуска Actions. Срок хранения — 30 дней. Для проверки целостности рядом с архивами создаются SHA-256 файлы.
+
+### Локальная сборка на CachyOS
+
+Из корня репозитория:
+
+```bash
+bash scripts/build-all-platforms.sh
+```
+
+На Linux скрипт собирает Linux x64 и Android APK/AAB. Он складывает их в `dist/BLACK_HYDRA_<version>/`. Флаг `--verify` дополнительно запускает `flutter analyze` и полный тестовый набор:
+
+```bash
+bash scripts/build-all-platforms.sh --verify
+```
+
+Windows и Apple-приложения локально на CachyOS не кросс-компилируются: для них используются Windows и macOS runners в GitHub Actions.
+
+### Нативные зависимости Linux CI
+
+В workflow собирается upstream libei **1.6.0**, потому что код EIS в локальном `flutter_webrtc` использует API этой версии. Системный `libei-dev` в Ubuntu 24.04 — 1.2.1 и не содержит требуемых символов; использовать его для этого проекта нельзя. На CachyOS устанавливай системный пакет `libei` из репозитория дистрибутива и проверь `pkg-config --modversion libei-1.0`.
+
+### Важные ограничения пакетов
+
+- Android APK/AAB в CI подписываются текущей debug signing-конфигурацией проекта. Для публикации в Google Play нужен отдельный release keystore.
+- macOS ZIP содержит `.app`, но не подписан Developer ID и не нотарифицирован.
+- iOS ZIP содержит unsigned `Runner.app`. Это не installable IPA; для установки на устройство нужен Apple Developer Team, provisioning profile и подпись через Xcode.
+- Успешная компиляция не заменяет проверку разрешений, захвата экрана, устройств ввода, звука, WebRTC и сетевого доступа на реальных устройствах.
+
+---
+
 ## Windows (основной ПК/колледжный компьютер)
 
 1. Распакуй ZIP, например в `C:\Users\<user>\Projects\BLACK_HYDRA_FLUTTER`.
@@ -104,7 +149,7 @@ chmod +x scripts/build-android.sh
 Для сборки нужны Flutter/Dart из `pubspec.yaml` (Flutter 3.50+, Dart 3.14+), GTK3, CMake/Ninja, Clang и GIO Unix-FD API:
 
 ```bash
-sudo pacman -S --needed clang cmake ninja pkgconf gtk3 glib2 ffmpeg
+sudo pacman -S --needed clang cmake ninja pkgconf gtk3 glib2 ffmpeg libei pipewire libpulse wayland
 flutter doctor -v
 chmod +x scripts/build-linux.sh scripts/install-linux-user.sh
 ./scripts/build-linux.sh
