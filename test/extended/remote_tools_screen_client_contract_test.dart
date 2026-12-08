@@ -729,7 +729,11 @@ void main() {
             255, 255, 255, 255,
           ]),
         });
-        await _pumpSeveral(tester, count: 10);
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _pumpSeveral(tester, count: 3);
+        expect(find.byKey(const ValueKey<String>('remote-cursor-overlay')), findsOneWidget);
         expect(find.byType(RawImage), findsOneWidget);
         expect(tester.takeException(), isNull);
 

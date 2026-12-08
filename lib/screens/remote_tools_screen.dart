@@ -2244,6 +2244,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         final top = imageTop +
             (cursor.y - cursor.hotspotY) * scale;
         return Positioned(
+          key: const ValueKey<String>('remote-cursor-overlay'),
           left: left,
           top: top,
           width: cursorWidth,
