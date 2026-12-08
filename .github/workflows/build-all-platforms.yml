@@ -246,7 +246,7 @@ jobs:
         run: bash scripts/prepare-platforms-macos.sh
       - run: flutter pub get
       - name: Configure iOS Xcode project
-        run: flutter build ios --config-only --no-pub
+        run: flutter build ios --config-only --no-pub --no-codesign
       - name: Build unsigned iOS app without a Development Team
         shell: bash
         run: |
