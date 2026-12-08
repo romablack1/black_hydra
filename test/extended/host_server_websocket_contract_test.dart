@@ -430,6 +430,12 @@ void main() {
         addTearDown(firstSubscription.cancel);
         addTearDown(firstEvents.close);
 
+        final firstOffer = firstEvents.stream
+            .firstWhere((event) => event['type'] == 'webrtc_offer')
+            .timeout(const Duration(seconds: 4));
+        final firstAck = firstEvents.stream
+            .firstWhere((event) => event['replyTo'] == 'first-live-start')
+            .timeout(const Duration(seconds: 4));
         firstSocket.add(
           jsonEncode(<String, Object?>{
             'type': 'webrtc_start',
@@ -438,12 +444,8 @@ void main() {
             'cursorMode': 'metadata',
           }),
         );
-        await firstEvents.stream
-            .firstWhere((event) => event['type'] == 'webrtc_offer')
-            .timeout(const Duration(seconds: 4));
-        await firstEvents.stream
-            .firstWhere((event) => event['replyTo'] == 'first-live-start')
-            .timeout(const Duration(seconds: 4));
+        await firstOffer;
+        await firstAck;
         expect(webRtcSessions, hasLength(1));
         expect(webRtcSessions.single.captureStarted, isTrue);
 
@@ -491,14 +493,16 @@ void main() {
         );
         expect(webRtcSessions.single.captureStarted, isTrue);
 
-        webRtcSessions.single.allowClose();
-
-        await secondEvents.stream
+        final secondOffer = secondEvents.stream
             .firstWhere((event) => event['type'] == 'webrtc_offer')
             .timeout(const Duration(seconds: 4));
-        await secondEvents.stream
+        final secondAck = secondEvents.stream
             .firstWhere((event) => event['replyTo'] == 'second-live-start')
             .timeout(const Duration(seconds: 4));
+        webRtcSessions.single.allowClose();
+
+        await secondOffer;
+        await secondAck;
 
         expect(webRtcSessions, hasLength(2));
         expect(webRtcSessions.last.captureStarted, isTrue);
