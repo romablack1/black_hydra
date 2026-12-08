@@ -142,7 +142,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   bool _manualDisconnecting = false;
   Timer? _liveRetryTimer;
   int _liveRetryAttempts = 0;
-  bool _everHadLiveVideo = false;
   bool _liveRetryInProgress = false;
   bool _fullscreenViewerOpen = false;
   final ValueNotifier<Uint8List?> _remoteScreenFrame =
@@ -233,7 +232,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       );
     };
     _webrtcSession.onFirstFrameRendered = () {
-      _everHadLiveVideo = true;
       _liveRetryAttempts = 0;
       _liveRetryTimer?.cancel();
       _liveRetryTimer = null;
@@ -272,7 +270,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         if (hasVideo || terminal) _webrtcNegotiating = false;
       });
       if (hasVideo) {
-        _everHadLiveVideo = true;
         _liveRetryAttempts = 0;
         _liveRetryTimer?.cancel();
         _liveRetryTimer = null;
@@ -431,7 +428,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _reconnectAttempts = 0;
     _liveRetryTimer?.cancel();
     _liveRetryTimer = null;
-    _everHadLiveVideo = false;
     final url = _url.text.trim();
     final token = _token.text.trim();
     if (url.isEmpty || token.isEmpty) {
