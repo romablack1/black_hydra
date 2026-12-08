@@ -125,7 +125,7 @@ import UniformTypeIdentifiers
     result?(nil)
   }
 
-  func applicationWillTerminate(_ application: UIApplication) {
+  override func applicationWillTerminate(_ application: UIApplication) {
     UIApplication.shared.isIdleTimerDisabled = false
   }
 
