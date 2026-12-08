@@ -2079,10 +2079,12 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
   Future<void> _applyRemoteCursorEvent(Map<String, dynamic> event) async {
     final current = _remoteCursor.value;
-    final nextWidth = (event['width'] as num?)?.toInt() ??
-        current?.width ?? 0;
-    final nextHeight = (event['height'] as num?)?.toInt() ??
-        current?.height ?? 0;
+    final reportedWidth = (event['width'] as num?)?.toInt() ?? 0;
+    final reportedHeight = (event['height'] as num?)?.toInt() ?? 0;
+    // PipeWire uses zero dimensions for position-only/visibility updates.
+    // Keep the last shape until a new bitmap arrives.
+    final nextWidth = reportedWidth > 0 ? reportedWidth : current?.width ?? 0;
+    final nextHeight = reportedHeight > 0 ? reportedHeight : current?.height ?? 0;
     final nextState = _RemoteCursorState(
       x: (event['x'] as num?)?.toDouble() ?? current?.x ?? 0,
       y: (event['y'] as num?)?.toDouble() ?? current?.y ?? 0,
@@ -2339,9 +2341,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _queueTrackpadMove((delta.dx * 2.2).round(), (delta.dy * 2.2).round());
         _predictTrackpadCursor(delta, surfaceSize);
       } else if (_screenZoom <= 1.01) {
-        if (_directAbsoluteInputUnavailable && _remoteTouchInputAvailable) {
-          _predictCursorAt(event.localPosition, surfaceSize);
-        } else {
+        if (!_directAbsoluteInputUnavailable) {
           _predictCursorAt(event.localPosition, surfaceSize);
           _queueDirectMove(event.localPosition, surfaceSize);
         }

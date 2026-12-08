@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:io';
 
@@ -702,6 +703,67 @@ void main() {
         isFalse,
       );
     });
+
+    testWidgets(
+      'PipeWire cursor bitmap renders in its own overlay and reuses cached shape',
+      (tester) async {
+        await _pumpRemoteScreen(tester, client, storage);
+        await _connectToFakeClient(tester, client);
+
+        client.emit(<String, dynamic>{
+          'type': 'cursor',
+          'cursorId': 3,
+          'x': 220,
+          'y': 110,
+          'frameWidth': 1280,
+          'frameHeight': 720,
+          'hotspotX': 0,
+          'hotspotY': 0,
+          'visible': true,
+          'width': 2,
+          'height': 2,
+          'rgbaBase64': base64Encode(<int>[
+            255, 255, 255, 255,
+            255, 255, 255, 255,
+            255, 255, 255, 255,
+            255, 255, 255, 255,
+          ]),
+        });
+        await _pumpSeveral(tester, count: 10);
+        expect(find.byType(RawImage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // A position-only update has zero bitmap dimensions and must retain
+        // the cursor image that arrived in the previous metadata event.
+        client.emit(<String, dynamic>{
+          'type': 'cursor',
+          'cursorId': 3,
+          'x': 260,
+          'y': 140,
+          'frameWidth': 1280,
+          'frameHeight': 720,
+          'hotspotX': 0,
+          'hotspotY': 0,
+          'visible': true,
+          'width': 0,
+          'height': 0,
+        });
+        await _pumpSeveral(tester, count: 3);
+        expect(find.byType(RawImage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        client.emit(<String, dynamic>{
+          'type': 'cursor',
+          'cursorId': 3,
+          'visible': false,
+          'width': 0,
+          'height': 0,
+        });
+        await _pumpSeveral(tester, count: 3);
+        expect(find.byType(RawImage), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'trackpad move is throttled and emits relative pointer deltas',
