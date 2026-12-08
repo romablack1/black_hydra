@@ -66,6 +66,11 @@ jobs:
           grep -q 'ei_disconnect' "$HEADER"
 
       - run: flutter pub get
+      - name: Test KWin native lifecycle patcher
+        run: |
+          python3 AI_HANDOFF/KWIN_NATIVE_OVERLAY/tests/test_kwin_overlay_contract.py
+          python3 AI_HANDOFF/KWIN_NATIVE_OVERLAY/tests/test_overlay_patcher.py
+          python3 AI_HANDOFF/KWIN_NATIVE_OVERLAY/tests/test_kwin_runtime_recovery_patcher.py
       - name: Build Linux release
         run: flutter build linux --release --no-pub
       - name: Package Linux bundle

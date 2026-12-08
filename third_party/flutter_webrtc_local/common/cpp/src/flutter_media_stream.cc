@@ -593,6 +593,7 @@ void FlutterMediaStream::MediaStreamDispose(
 
   vector<scoped_refptr<RTCVideoTrack>> video_tracks = stream->video_tracks();
   for (auto track : video_tracks.std_vector()) {
+    base_->StopScreenCaptureForTrack(track->id().std_string());
     stream->RemoveTrack(track);
     base_->local_tracks_.erase(track->id().std_string());
     base_->RemoveVideoSourceForId(track->id().std_string());
@@ -643,13 +644,13 @@ void FlutterMediaStream::MediaStreamTrackDispose(
     auto audio_tracks = stream->audio_tracks();
     for (auto track : audio_tracks.std_vector()) {
       if (track->id().std_string() == track_id) {
-        base_->StopScreenCaptureForTrack(track_id);
         stream->RemoveTrack(track);
       }
     }
     auto video_tracks = stream->video_tracks();
     for (auto track : video_tracks.std_vector()) {
       if (track->id().std_string() == track_id) {
+        base_->StopScreenCaptureForTrack(track_id);
         stream->RemoveTrack(track);
 
         if (base_->video_capturers_.find(track_id) !=

@@ -15,6 +15,31 @@ def write(path: Path, text: str) -> None:
     path.write_text(text)
 
 
+
+def assert_correct_video_lifecycle(media_cpp: str) -> None:
+    dispose_start = media_cpp.index("void FlutterMediaStream::MediaStreamDispose()")
+    create_start = media_cpp.index(
+        "void FlutterMediaStream::CreateLocalMediaStream()", dispose_start
+    )
+    track_start = media_cpp.index(
+        "void FlutterMediaStream::MediaStreamTrackDispose()", create_start
+    )
+    namespace_end = media_cpp.index("}  // namespace flutter_webrtc_plugin", track_start)
+    dispose = media_cpp[dispose_start:create_start]
+    track = media_cpp[track_start:namespace_end]
+
+    dispose_hook = "base_->StopScreenCaptureForTrack(track->id().std_string());"
+    track_hook = "base_->StopScreenCaptureForTrack(track_id);"
+    assert dispose.count(dispose_hook) == 1
+    assert dispose.index(dispose_hook) < dispose.index("stream->RemoveTrack(track);")
+
+    video_marker = "auto video_tracks = stream->video_tracks();"
+    audio_section = track[:track.index(video_marker)]
+    video_section = track[track.index(video_marker):]
+    assert track_hook not in audio_section, "KWin stop hook must never be in the audio loop"
+    assert video_section.count(track_hook) == 1
+    assert video_section.index(track_hook) < video_section.index("stream->RemoveTrack(track);")
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="bh_kwin_patcher_test_") as tmp:
         project = Path(tmp) / "project"
@@ -74,18 +99,7 @@ namespace flutter_webrtc_plugin {
 FlutterWebRTC::~FlutterWebRTC() {}
 }  // namespace flutter_webrtc_plugin
 """)
-        write(plugin / "common/cpp/src/flutter_media_stream.cc", """
-void MediaStreamDispose() {
-    for (auto track : video_tracks.std_vector()) {
-      stream->RemoveTrack(track);
-    }
-}
-void MediaStreamTrackDispose() {
-      if (track->id().std_string() == track_id) {
-        stream->RemoveTrack(track);
-      }
-}
-""")
+        write(plugin / "common/cpp/src/flutter_media_stream.cc", "namespace flutter_webrtc_plugin {\nvoid FlutterMediaStream::MediaStreamDispose() {\n  for (auto track : audio_tracks.std_vector()) {\n    stream->RemoveTrack(track);\n  }\n  for (auto track : video_tracks.std_vector()) {\n    stream->RemoveTrack(track);\n  }\n}\nvoid FlutterMediaStream::CreateLocalMediaStream() {}\nvoid FlutterMediaStream::MediaStreamTrackDispose() {\n  auto audio_tracks = stream->audio_tracks();\n  for (auto track : audio_tracks.std_vector()) {\n    if (track->id().std_string() == track_id) {\n      stream->RemoveTrack(track);\n    }\n  }\n  auto video_tracks = stream->video_tracks();\n  for (auto track : video_tracks.std_vector()) {\n    if (track->id().std_string() == track_id) {\n      stream->RemoveTrack(track);\n    }\n  }\n}\n}  // namespace flutter_webrtc_plugin\n")
 
         command = [sys.executable, str(PATCHER), "--project", str(project),
                    "--plugin", str(plugin), "--overlay", str(OVERLAY)]
@@ -102,7 +116,7 @@ void MediaStreamTrackDispose() {
 
         assert "BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1" in screen_cpp
         assert "GetDisplayMediaPortal" in screen_cpp
-        assert "base_->StopScreenCaptureForTrack" in media_cpp
+        assert_correct_video_lifecycle(media_cpp)
         assert "virtual void StopScreenCaptureForTrack" in base_header
         assert "StopScreenCaptureForTrack(const std::string& track_id) override" in webrtc_header
         assert "FlutterWebRTC::StopScreenCaptureForTrack" in webrtc_cpp
@@ -112,6 +126,41 @@ void MediaStreamTrackDispose() {
 
         second = subprocess.run(command, capture_output=True, text=True, check=True)
         assert "KWIN_NATIVE_OVERLAY_ALREADY_APPLIED" in second.stdout
+
+
+        # Regression: reproduce the exact old patcher defect (the hook is
+        # inside the audio loop and absent from both video teardown paths).
+        broken_media = media_cpp.replace(
+            "    base_->StopScreenCaptureForTrack(track->id().std_string());\n", "", 1
+        ).replace(
+            "      base_->StopScreenCaptureForTrack(track_id);\n", "", 1
+        )
+        broken_audio_anchor = """    if (track->id().std_string() == track_id) {
+      stream->RemoveTrack(track);
+    }
+  }
+  auto video_tracks = stream->video_tracks();"""
+        broken_audio_replacement = """    if (track->id().std_string() == track_id) {
+      base_->StopScreenCaptureForTrack(track_id);
+      stream->RemoveTrack(track);
+    }
+  }
+  auto video_tracks = stream->video_tracks();"""
+        assert broken_audio_anchor in broken_media
+        broken_media = broken_media.replace(
+            broken_audio_anchor, broken_audio_replacement, 1
+        )
+        (plugin / "common/cpp/src/flutter_media_stream.cc").write_text(broken_media)
+        media_repaired = subprocess.run(
+            command, capture_output=True, text=True, check=True
+        )
+        assert "KWIN_NATIVE_MEDIA_STREAM_LIFECYCLE_REPAIRED" in media_repaired.stdout
+        repaired_media = (
+            plugin / "common/cpp/src/flutter_media_stream.cc"
+        ).read_text()
+        assert_correct_video_lifecycle(repaired_media)
+        media_backups = list(project.glob("_kwin_native_media_lifecycle_repair_*"))
+        assert len(media_backups) == 1
 
         # Simulate an older already-applied overlay with a stale Stop hook.
         # Re-applying Part 1 must repair it in place and preserve a separate

@@ -189,6 +189,130 @@ def repair_kwin_protocol_header_dependency(plugin: Path) -> bool:
     return True
 
 
+
+def _remove_capture_hook_lines(source: str, hook: str) -> str:
+    pattern = re.compile(
+        r"^[ \t]*" + re.escape(hook) + r"[ \t]*\r?\n",
+        re.MULTILINE,
+    )
+    return pattern.sub("", source)
+
+
+def _ensure_video_stop_before_remove(
+    function_source: str,
+    loop_anchor: str,
+    hook: str,
+    label: str,
+) -> str:
+    if function_source.count(loop_anchor) != 1:
+        raise RuntimeError(
+            f"{label}: expected exactly one video-track loop anchor, "
+            f"found {function_source.count(loop_anchor)}"
+        )
+    cleaned = _remove_capture_hook_lines(function_source, hook)
+    loop_start = cleaned.find(loop_anchor)
+    remove_at = cleaned.find("stream->RemoveTrack(track);", loop_start)
+    if remove_at < 0:
+        raise RuntimeError(f"{label}: video stream->RemoveTrack(track) anchor not found")
+    line_start = cleaned.rfind("\n", 0, remove_at) + 1
+    indent = cleaned[line_start:remove_at]
+    if indent.strip():
+        raise RuntimeError(f"{label}: unexpected indentation before video track removal")
+    return cleaned[:line_start] + indent + hook + "\n" + cleaned[line_start:]
+
+
+def repair_media_stream_lifecycle(
+    plugin: Path,
+    backup_root: Path | None = None,
+) -> bool:
+    """Place KWin stop hooks in VIDEO disposal paths and repair old bad placement."""
+    media_path = plugin / "common/cpp/src/flutter_media_stream.cc"
+    if not media_path.is_file():
+        raise RuntimeError(f"Missing media-stream lifecycle source: {media_path}")
+    source = media_path.read_text()
+
+    dispose_start = source.find("void FlutterMediaStream::MediaStreamDispose(")
+    create_start = source.find(
+        "void FlutterMediaStream::CreateLocalMediaStream(",
+        dispose_start,
+    )
+    track_start = source.find(
+        "void FlutterMediaStream::MediaStreamTrackDispose(",
+        create_start,
+    )
+    namespace_end = source.find("\n}  // namespace", track_start)
+    if min(dispose_start, create_start, track_start, namespace_end) < 0:
+        raise RuntimeError(
+            "Media-stream lifecycle functions do not match the known "
+            "flutter_webrtc 1.7.0 layout; refusing a blind edit"
+        )
+    if not dispose_start < create_start < track_start < namespace_end:
+        raise RuntimeError("Unexpected media-stream function order; refusing a blind edit")
+
+    dispose_function = source[dispose_start:create_start]
+    track_function = source[track_start:namespace_end]
+    dispose_function = _ensure_video_stop_before_remove(
+        dispose_function,
+        "for (auto track : video_tracks.std_vector()) {",
+        "base_->StopScreenCaptureForTrack(track->id().std_string());",
+        "MediaStreamDispose",
+    )
+
+    audio_marker = "auto audio_tracks = stream->audio_tracks();"
+    video_marker = "auto video_tracks = stream->video_tracks();"
+    if track_function.count(audio_marker) != 1 or track_function.count(video_marker) != 1:
+        raise RuntimeError(
+            "MediaStreamTrackDispose: expected one audio-track and one video-track section"
+        )
+    video_section_start = track_function.find(video_marker)
+    audio_section = _remove_capture_hook_lines(
+        track_function[:video_section_start],
+        "base_->StopScreenCaptureForTrack(track_id);",
+    )
+    track_function = audio_section + track_function[video_section_start:]
+    track_function = _ensure_video_stop_before_remove(
+        track_function,
+        "for (auto track : video_tracks.std_vector()) {",
+        "base_->StopScreenCaptureForTrack(track_id);",
+        "MediaStreamTrackDispose",
+    )
+
+    video_section_start = track_function.find(video_marker)
+    if "base_->StopScreenCaptureForTrack(track_id);" in track_function[:video_section_start]:
+        raise RuntimeError("MediaStreamTrackDispose still stops KWin from the audio-track loop")
+    if track_function.count("base_->StopScreenCaptureForTrack(track_id);") != 1:
+        raise RuntimeError("MediaStreamTrackDispose must contain exactly one video stop hook")
+    if dispose_function.count(
+        "base_->StopScreenCaptureForTrack(track->id().std_string());"
+    ) != 1:
+        raise RuntimeError("MediaStreamDispose must contain exactly one video stop hook")
+
+    updated = (
+        source[:dispose_start]
+        + dispose_function
+        + source[create_start:track_start]
+        + track_function
+        + source[namespace_end:]
+    )
+    if updated == source:
+        return False
+
+    project = plugin.parent.parent
+    if backup_root is None:
+        stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        backup_root = project / f"_kwin_native_media_lifecycle_repair_{stamp}"
+    backup_path = backup_root / media_path.relative_to(project)
+    if not backup_path.exists():
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(media_path, backup_path)
+
+    temporary = media_path.with_name(media_path.name + ".lifecycle-repair.tmp")
+    temporary.write_text(updated)
+    temporary.replace(media_path)
+    print(f"KWIN_NATIVE_MEDIA_STREAM_LIFECYCLE_REPAIRED backup={backup_root}")
+    return True
+
+
 def is_already_patched(plugin: Path) -> bool:
     screen = plugin / "common/cpp/src/flutter_screen_capture.cc"
     if not screen.exists() or "BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1" not in screen.read_text(errors="replace"):
@@ -197,6 +321,7 @@ def is_already_patched(plugin: Path) -> bool:
     repair_existing_capture_lifecycle(plugin)
     repair_runtime_failure_event(plugin)
     repair_kwin_protocol_header_dependency(plugin)
+    repair_media_stream_lifecycle(plugin)
 
     checks = {
         "linux/CMakeLists.txt": "BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1",
@@ -691,25 +816,9 @@ void FlutterScreenCapture::StopWorker()"""
 
     screen_cpp_path.write_text(screen_cpp)
 
-    # Stop KWin capture before libwebrtc erases the track/source.
-    media_path = plugin / "common/cpp/src/flutter_media_stream.cc"
-    media = media_path.read_text()
-    media = media.replace(
-        """    for (auto track : video_tracks.std_vector()) {
-      stream->RemoveTrack(track);""",
-        """    for (auto track : video_tracks.std_vector()) {
-      base_->StopScreenCaptureForTrack(track->id().std_string());
-      stream->RemoveTrack(track);""", 1)
-    # TrackDispose has the same RemoveTrack sequence, but lives in a nested loop.
-    media = media.replace(
-        """      if (track->id().std_string() == track_id) {
-        stream->RemoveTrack(track);""",
-        """      if (track->id().std_string() == track_id) {
-        base_->StopScreenCaptureForTrack(track_id);
-        stream->RemoveTrack(track);""", 1)
-    require("StopScreenCaptureForTrack" in media,
-            "Не удалось встроить остановку KWin capture в track/stream disposal")
-    media_path.write_text(media)
+    # Apply lifecycle hooks only to video tracks. The same validated repair
+    # is also used by is_already_patched() for previous installations.
+    repair_media_stream_lifecycle(plugin, backup_root=backup_root)
 
     print("KWIN_NATIVE_OVERLAY_APPLIED")
     print(f"Project: {project}")
