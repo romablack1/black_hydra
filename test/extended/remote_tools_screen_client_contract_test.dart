@@ -528,6 +528,32 @@ void main() {
     });
 
     testWidgets(
+      'initial LIVE failure retries even before the first WebRTC frame',
+      (tester) async {
+        await _pumpRemoteScreen(tester, client, storage);
+        await _connectToFakeClient(tester, client);
+        final initialStarts = client.commands
+            .where((message) => message['type'] == 'webrtc_start')
+            .length;
+        expect(initialStarts, 1);
+
+        client.emit(<String, dynamic>{
+          'type': 'error',
+          'event': 'webrtc_start',
+          'message': 'Simulated first ICE/capture failure',
+        });
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        await _pumpSeveral(tester, count: 6);
+
+        expect(
+          client.commands.where((message) => message['type'] == 'webrtc_start'),
+          hasLength(initialStarts + 1),
+        );
+      },
+    );
+
+    testWidgets(
       'clipboard send and read dispatch through the injected client',
       (tester) async {
         await _pumpRemoteScreen(tester, client, storage);
@@ -976,6 +1002,18 @@ void main() {
         expect(
           client.commands.any((message) => message['type'] == 'mouse_click'),
           isFalse,
+        );
+        final starts = client.commands
+            .where((message) => message['type'] == 'webrtc_start')
+            .toList();
+        expect(starts.last['cursorMode'], 'hidden');
+        expect(
+          client.commands.any((message) => message['type'] == 'webrtc_stop'),
+          isTrue,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('remote-cursor-overlay')),
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
       },
