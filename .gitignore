@@ -33,6 +33,11 @@ reports/
 *.log.*
 *.tmp
 
+# Generated analysis, test, coverage and release artifacts
+audit_reports/
+coverage/
+dist/
+
 # Local credentials and private keys
 .env
 .env.*
@@ -51,7 +56,3 @@ reports/
 **/id_ed25519*
 **/credentials.json
 **/*service-account*.json
-
-# Generated analysis, test and coverage output
-audit_reports/
-coverage/
