@@ -663,10 +663,9 @@ bool FlutterScreenCapture::TryStartKWinCapture(
           }
           payload[EncodableValue("rgba")] = EncodableValue(std::move(rgba));
         }
+        payload[EncodableValue("event")] = EncodableValue("blackHydraCursorMetadata");
         PostResult([this, payload = std::move(payload)]() mutable {
-          EncodableMap event;
-          event[EncodableValue("blackHydraCursorMetadata")] = EncodableValue(std::move(payload));
-          base_->event_channel()->Success(EncodableValue(event), false);
+          base_->event_channel()->Success(EncodableValue(payload), false);
         });
       });
   {

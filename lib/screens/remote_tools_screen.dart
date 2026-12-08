@@ -3621,6 +3621,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                       },
                     ),
                     _resetScreenZoomControl(compact: true),
+                    IconButton(
+                      onPressed: _connected ? _openKeyboardOverlay : null,
+                      tooltip: 'Клавиатура ПК',
+                      icon: const Icon(Icons.keyboard_alt_outlined),
+                    ),
                   ],
                 ),
                 Expanded(child: _screenSurface(fullScreen: true)),
@@ -3703,6 +3708,28 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                 ),
               ),
               _resetScreenZoomControl(compact: true),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                tooltip: 'На весь экран',
+                onPressed: _openFullscreenViewer,
+                icon: const Icon(Icons.fullscreen, size: 20),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                tooltip: 'Клавиатура ПК',
+                onPressed: _connected ? _openKeyboardOverlay : null,
+                icon: const Icon(Icons.keyboard_alt_outlined, size: 19),
+              ),
             ],
           );
 
@@ -3917,6 +3944,20 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                               ),
                             ),
                             icon: const Icon(Icons.settings, size: 18),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 34,
+                              height: 34,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: 'Клавиатура ПК',
+                            onPressed: _connected ? _openKeyboardOverlay : null,
+                            icon: const Icon(
+                              Icons.keyboard_alt_outlined,
+                              size: 18,
+                            ),
                           ),
                         ],
                       ),

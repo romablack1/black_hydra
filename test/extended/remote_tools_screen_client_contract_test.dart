@@ -370,6 +370,18 @@ void main() {
 
   group('RemoteToolsScreen injected-client widget contracts', () {
     testWidgets(
+      'screen toolbar keeps zoom/fullscreen/keyboard and omits file attachment',
+      (tester) async {
+        await _pumpRemoteScreen(tester, client, storage);
+
+        expect(find.text('1.0×'), findsOneWidget);
+        expect(find.byTooltip('На весь экран'), findsOneWidget);
+        expect(find.byTooltip('Клавиатура ПК'), findsOneWidget);
+        expect(find.byTooltip('Отправить файл на HOST'), findsNothing);
+      },
+    );
+
+    testWidgets(
       'connects with a token, lists files and persists only the host origin',
       (tester) async {
         await _pumpRemoteScreen(tester, client, storage);

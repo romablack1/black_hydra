@@ -1,4 +1,4 @@
 BLACK HYDRA
-Version: 1.2.4+42
-Base: 1.2.4+41
-Release: EIS Direct fallbacks and independent KWin cursor channel
+Version: 1.2.4+43
+Base: 1.2.4+42
+Release: restore screen controls and repair PipeWire cursor event delivery

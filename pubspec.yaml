@@ -1,6 +1,6 @@
 name: black_hydra
 description: BLACK HYDRA — cross-platform remote desktop client and host.
-version: 1.2.4+42
+version: 1.2.4+43
 publish_to: none
 
 environment:
