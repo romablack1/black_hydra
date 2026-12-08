@@ -84,21 +84,26 @@ esac
 case " $TARGETS " in
   *" macos "*)
     run "macOS release" "$FLUTTER_BIN" build macos --release --no-pub
-    APP="build/macos/Build/Products/Release/Runner.app"
-    test -d "$APP"
-    ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/BLACK_HYDRA_${VERSION}_macos.zip"
+    RELEASE_DIR="build/macos/Build/Products/Release"
+    APP="$(find "$RELEASE_DIR" -maxdepth 1 -type d -name '*.app' -print -quit)"
+    if [[ -z "$APP" ]]; then
+      echo "macOS .app bundle not found in $RELEASE_DIR" >&2
+      find "$RELEASE_DIR" -maxdepth 2 -print || true
+      exit 1
+    fi
+    ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/BLACK_HYDRA_${VERSION}_macos_unsigned.zip"
     ;;
 esac
 case " $TARGETS " in
   *" ios "*)
     run "iOS unsigned release" "$FLUTTER_BIN" build ios --release --no-codesign --no-pub
     APP="build/ios/iphoneos/Runner.app"
-    test -d "$APP"
-    TMP=$(mktemp -d)
-    trap 'rm -rf "$TMP"' EXIT
-    mkdir -p "$TMP/Payload"
-    ditto "$APP" "$TMP/Payload/Runner.app"
-    (cd "$TMP" && /usr/bin/zip -qry "$OUT/BLACK_HYDRA_${VERSION}_ios_unsigned.ipa" Payload)
+    if [[ ! -d "$APP" ]]; then
+      echo "iOS Runner.app bundle not found: $APP" >&2
+      find build/ios -maxdepth 4 -print || true
+      exit 1
+    fi
+    ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/BLACK_HYDRA_${VERSION}_ios_unsigned_app.zip"
     ;;
 esac
 
