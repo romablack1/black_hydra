@@ -1,0 +1,100 @@
+name: KWin capture lifecycle regression
+
+on:
+  push:
+    branches:
+      - fix/kwin-capture-restart-race
+    paths:
+      - "lib/services/host_server.dart"
+      - "lib/services/remote_webrtc_session.dart"
+      - "test/extended/host_server_websocket_contract_test.dart"
+      - "test/extended/host_server_lifecycle_test.dart"
+      - "test/extended/remote_webrtc_session_lifecycle_test.dart"
+      - "test/extended/host_server_preview_lifecycle_test.dart"
+      - "third_party/flutter_webrtc_local/**"
+      - "AI_HANDOFF/KWIN_NATIVE_OVERLAY/**"
+      - ".github/workflows/kwin-capture-lifecycle.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "lib/services/host_server.dart"
+      - "lib/services/remote_webrtc_session.dart"
+      - "test/extended/host_server_websocket_contract_test.dart"
+      - "test/extended/host_server_lifecycle_test.dart"
+      - "test/extended/remote_webrtc_session_lifecycle_test.dart"
+      - "test/extended/host_server_preview_lifecycle_test.dart"
+      - "third_party/flutter_webrtc_local/**"
+      - "AI_HANDOFF/KWIN_NATIVE_OVERLAY/**"
+      - ".github/workflows/kwin-capture-lifecycle.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: black-hydra-kwin-capture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: KWin lifecycle regression and Linux release build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \\
+            clang cmake ninja-build pkg-config meson git curl \\
+            liblzma-dev libgtk-3-dev libglib2.0-dev \\
+            libpulse-dev libpipewire-0.3-dev \\
+            libwayland-dev libwayland-bin wayland-protocols \\
+            libxkbcommon-dev libevdev-dev
+
+      - name: Build and install libei 1.6.0
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/libei-1.6.0"
+          BUILD_DIR="$RUNNER_TEMP/libei-build"
+          curl --fail --location --retry 3 \\
+            https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz \\
+            --output "$RUNNER_TEMP/libei-1.6.0.tar.gz"
+          mkdir -p "$SOURCE_DIR"
+          tar -xzf "$RUNNER_TEMP/libei-1.6.0.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
+          meson setup "$BUILD_DIR" "$SOURCE_DIR" \\
+            --prefix=/usr/local --buildtype=release \\
+            -Dtests=disabled -Dlibei=enabled -Dlibeis=disabled -Dliboeffis=disabled
+          meson compile -C "$BUILD_DIR"
+          sudo meson install -C "$BUILD_DIR"
+          MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          PKG_DIR="/usr/local/lib/$MULTIARCH/pkgconfig"
+          echo "PKG_CONFIG_PATH=$PKG_DIR:/usr/local/lib/pkgconfig" >> "$GITHUB_ENV"
+          sudo ldconfig
+          export PKG_CONFIG_PATH="$PKG_DIR:/usr/local/lib/pkgconfig"
+          test "$(pkg-config --modversion libei-1.0)" = "1.6.0"
+          HEADER=/usr/local/include/libei-1.0/libei.h
+          grep -q 'EI_DEVICE_CAP_TEXT' "$HEADER"
+          grep -q 'ei_device_text_utf8' "$HEADER"
+          grep -q 'ei_touch_cancel' "$HEADER"
+          grep -q 'ei_disconnect' "$HEADER"
+
+      - run: flutter pub get
+      - name: Verify native video-track teardown hooks
+        run: |
+          python3 AI_HANDOFF/KWIN_NATIVE_OVERLAY/tests/test_kwin_overlay_contract.py
+          python3 AI_HANDOFF/KWIN_NATIVE_OVERLAY/tests/test_overlay_patcher.py
+      - name: Run WebSocket reconnect and WebRTC lifecycle regression tests
+        run: |
+          flutter test --no-pub --concurrency=1 --reporter expanded \\
+            test/extended/host_server_websocket_contract_test.dart \\
+            test/extended/host_server_lifecycle_test.dart \\
+            test/extended/host_server_preview_lifecycle_test.dart \\
+            test/extended/remote_webrtc_session_lifecycle_test.dart
+      - name: Build Linux release
+        run: flutter build linux --release --no-pub
