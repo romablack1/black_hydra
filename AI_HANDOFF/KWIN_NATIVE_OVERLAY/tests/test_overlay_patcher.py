@@ -30,8 +30,12 @@ def assert_correct_video_lifecycle(media_cpp: str) -> None:
 
     dispose_hook = "base_->StopScreenCaptureForTrack(track->id().std_string());"
     track_hook = "base_->StopScreenCaptureForTrack(track_id);"
-    assert dispose.count(dispose_hook) == 1
-    assert dispose.index(dispose_hook) < dispose.index("stream->RemoveTrack(track);")
+    dispose_video_start = dispose.index(
+        "for (auto track : video_tracks.std_vector()) {"
+    )
+    dispose_video = dispose[dispose_video_start:]
+    assert dispose_video.count(dispose_hook) == 1
+    assert dispose_video.index(dispose_hook) < dispose_video.index("stream->RemoveTrack(track);")
 
     video_marker = "auto video_tracks = stream->video_tracks();"
     audio_section = track[:track.index(video_marker)]
