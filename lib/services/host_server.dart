@@ -1223,7 +1223,8 @@ class HydraHostServer extends ChangeNotifier {
     // A current client request takes precedence. The environment is retained
     // as a compatibility default for older clients that send no cursorMode.
     final cursorMode = requestedCursorMode == 'embedded' ||
-            requestedCursorMode == 'metadata'
+            requestedCursorMode == 'metadata' ||
+            requestedCursorMode == 'hidden'
         ? requestedCursorMode!
         : environmentCursorMode == 'embedded' ||
                 environmentCursorMode == 'metadata'
