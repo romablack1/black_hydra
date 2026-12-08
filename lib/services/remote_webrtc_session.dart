@@ -218,6 +218,7 @@ class HydraWebRtcSession {
     int width = 1280,
     int height = 720,
     int maxBitrate = 8000000,
+    bool adaptive = false,
     String cursorMode = 'metadata',
   }) => _enqueue<void>(
     () => _startHostCapture(
@@ -226,6 +227,7 @@ class HydraWebRtcSession {
       width: width,
       height: height,
       maxBitrate: maxBitrate,
+      adaptive: adaptive,
       cursorMode: cursorMode,
     ),
   );
@@ -236,6 +238,7 @@ class HydraWebRtcSession {
     int width = 1280,
     int height = 720,
     int maxBitrate = 8000000,
+    bool adaptive = false,
     String cursorMode = 'metadata',
   }) async {
     _ensureAvailable();
@@ -301,6 +304,7 @@ class HydraWebRtcSession {
         peer,
         frameRate: frameRate,
         maxBitrate: maxBitrate,
+        adaptive: adaptive,
       );
       _ensureCurrentPeer(peer);
       _connectionState =
@@ -400,6 +404,7 @@ class HydraWebRtcSession {
     RTCPeerConnection peer, {
     required int frameRate,
     required int maxBitrate,
+    required bool adaptive,
   }) async {
     final senders = await peer.getSenders();
     _ensureCurrentPeer(peer);
@@ -407,8 +412,11 @@ class HydraWebRtcSession {
       if (sender.track?.kind != 'video') continue;
       try {
         final parameters = sender.parameters;
-        parameters.degradationPreference =
-            RTCDegradationPreference.MAINTAIN_FRAMERATE;
+        // Automatic mode lets libwebrtc trade frame rate and resolution
+        // against the available bandwidth. Fixed profiles preserve FPS.
+        parameters.degradationPreference = adaptive
+            ? RTCDegradationPreference.BALANCED
+            : RTCDegradationPreference.MAINTAIN_FRAMERATE;
         final encodings = parameters.encodings;
         if (encodings != null) {
           for (final encoding in encodings) {

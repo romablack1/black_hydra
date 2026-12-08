@@ -16,6 +16,7 @@ import 'host_server_helpers.dart';
 import 'host_system_audio_capture.dart';
 import 'host_microphone_playback.dart';
 import 'remote_webrtc_session.dart';
+import '../models/remote_stream_profile.dart';
 import 'app_storage.dart';
 import 'kde_remote_desktop_input.dart';
 
@@ -1211,12 +1212,20 @@ class HydraHostServer extends ChangeNotifier {
 
     // The client may request only a named, bounded preset. Never trust
     // arbitrary dimensions or bitrates supplied over the remote socket.
-    final preset = message['preset']?.toString() ?? 'low_latency';
-    final isBalanced = preset == 'balanced';
-    final frameRate = isBalanced ? 30 : 60;
-    final width = isBalanced ? 1920 : 1280;
-    final height = isBalanced ? 1080 : 720;
-    final maxBitrate = isBalanced ? 10000000 : 8000000;
+    final profile = RemoteStreamProfile.fromWire(message['preset']);
+    final frameRate = profile.frameRate;
+    final width = profile.width;
+    final height = profile.height;
+    final maxBitrate = profile.maxBitrate;
+    final adaptive = profile.adaptsToNetwork;
+    final requestedCursorMode = message['cursorMode']?.toString();
+    final environmentCursorMode = Platform.environment['BLACK_HYDRA_CURSOR_MODE'];
+    final cursorMode = environmentCursorMode == 'embedded' ||
+            environmentCursorMode == 'metadata'
+        ? environmentCursorMode!
+        : requestedCursorMode == 'embedded'
+        ? 'embedded'
+        : 'metadata';
     _webrtcVideoFirstFrameClients.remove(socket);
     final session = HydraWebRtcSession();
     session.onCaptureFailed = (reason) {
@@ -1286,9 +1295,8 @@ class HydraHostServer extends ChangeNotifier {
         width: width,
         height: height,
         maxBitrate: maxBitrate,
-        cursorMode: Platform.environment['BLACK_HYDRA_CURSOR_MODE'] == 'embedded'
-            ? 'embedded'
-            : 'metadata',
+        adaptive: adaptive,
+        cursorMode: cursorMode,
       );
       final offer = await session.createOffer();
       _sendTo(socket, {
@@ -1297,7 +1305,9 @@ class HydraHostServer extends ChangeNotifier {
         'frameRate': frameRate,
         'width': width,
         'height': height,
-        'preset': isBalanced ? 'balanced' : 'low_latency',
+        'preset': profile.wireValue,
+        'cursorMode': cursorMode,
+        'adaptive': adaptive,
         'maxBitrate': maxBitrate,
         'message':
             'HOST предлагает ${width}×$height, $frameRate FPS (trickle ICE).',

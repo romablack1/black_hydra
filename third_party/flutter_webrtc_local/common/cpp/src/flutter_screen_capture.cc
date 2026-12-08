@@ -242,6 +242,54 @@ void FlutterScreenCapture::PostResult(std::function<void()> reply) {
   }
 }
 
+#ifdef BLACK_HYDRA_HAVE_KWIN
+void FlutterScreenCapture::PostCursorEvent(EncodableMap payload) {
+  bool schedule_flush = false;
+  {
+    std::lock_guard<std::mutex> lock(cursor_event_mutex_);
+    const auto previous_bitmap =
+        pending_cursor_event_.find(EncodableValue("rgba"));
+    const auto incoming_bitmap = payload.find(EncodableValue("rgba"));
+
+    // A position-only update must not erase a bitmap that has not reached
+    // Dart yet. Do not retain already-delivered bitmaps between flushes.
+    if (incoming_bitmap == payload.end() &&
+        previous_bitmap != pending_cursor_event_.end()) {
+      payload[EncodableValue("rgba")] = previous_bitmap->second;
+      for (const char* key : {"width", "height"}) {
+        const EncodableValue map_key(key);
+        const auto previous_value = pending_cursor_event_.find(map_key);
+        if (previous_value != pending_cursor_event_.end()) {
+          payload[map_key] = previous_value->second;
+        }
+      }
+    }
+
+    pending_cursor_event_ = std::move(payload);
+    if (!cursor_event_scheduled_) {
+      cursor_event_scheduled_ = true;
+      schedule_flush = true;
+    }
+  }
+
+  if (schedule_flush) {
+    PostResult([this]() { FlushCursorEvent(); });
+  }
+}
+
+void FlutterScreenCapture::FlushCursorEvent() {
+  EncodableMap payload;
+  {
+    std::lock_guard<std::mutex> lock(cursor_event_mutex_);
+    payload = std::move(pending_cursor_event_);
+    pending_cursor_event_.clear();
+    cursor_event_scheduled_ = false;
+  }
+  if (closing_ || payload.empty()) return;
+  base_->event_channel()->Success(EncodableValue(std::move(payload)), false);
+}
+#endif
+
 std::vector<scoped_refptr<MediaSource>>
 FlutterScreenCapture::SourcesSnapshot() {
   std::lock_guard<std::mutex> lock(sources_mutex_);
@@ -664,9 +712,7 @@ bool FlutterScreenCapture::TryStartKWinCapture(
           payload[EncodableValue("rgba")] = EncodableValue(std::move(rgba));
         }
         payload[EncodableValue("event")] = EncodableValue("blackHydraCursorMetadata");
-        PostResult([this, payload = std::move(payload)]() mutable {
-          base_->event_channel()->Success(EncodableValue(payload), false);
-        });
+        PostCursorEvent(std::move(payload));
       });
   {
     std::lock_guard<std::mutex> lock(kwin_captures_mutex_);

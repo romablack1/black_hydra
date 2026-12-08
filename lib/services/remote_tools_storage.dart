@@ -13,6 +13,8 @@ abstract interface class RemoteToolsStorage {
   Future<Map<String, dynamic>?> readFilesCache();
   Future<void> writeLastHostUrl(String origin);
   Future<void> writeFilesCache(String host, List<Map<String, dynamic>> files);
+  Future<Map<String, dynamic>?> readRemoteStreamSettings();
+  Future<void> writeRemoteStreamSettings(Map<String, Object?> settings);
 }
 
 class FileRemoteToolsStorage implements RemoteToolsStorage {
@@ -61,5 +63,22 @@ class FileRemoteToolsStorage implements RemoteToolsStorage {
       jsonEncode(<String, Object?>{'host': host, 'files': files}),
       flush: true,
     );
+  }
+
+  @override
+  Future<Map<String, dynamic>?> readRemoteStreamSettings() async {
+    final file = await _file('remote_stream_settings.json');
+    if (!await file.exists()) return null;
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is! Map) return null;
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  @override
+  Future<void> writeRemoteStreamSettings(
+    Map<String, Object?> settings,
+  ) async {
+    final file = await _file('remote_stream_settings.json');
+    await file.writeAsString(jsonEncode(settings), flush: true);
   }
 }

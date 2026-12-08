@@ -1,4 +1,4 @@
 BLACK HYDRA
-Version: 1.2.4+43
-Base: 1.2.4+42
-Release: restore screen controls and repair PipeWire cursor event delivery
+Version: 1.2.4+44
+Base: 1.2.4+43
+Release: smooth cursor updates, frame synchronization and LIVE profiles

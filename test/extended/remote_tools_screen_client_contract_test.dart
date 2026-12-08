@@ -15,6 +15,7 @@ class _Wave6WidgetBinding extends AutomatedTestWidgetsFlutterBinding {}
 class _MemoryRemoteToolsStorage implements RemoteToolsStorage {
   String? savedHostUrl;
   Map<String, dynamic>? savedFilesCache;
+  Map<String, dynamic>? savedRemoteStreamSettings;
 
   @override
   Future<String?> readLastHostUrl() async => savedHostUrl;
@@ -36,6 +37,15 @@ class _MemoryRemoteToolsStorage implements RemoteToolsStorage {
       'host': host,
       'files': files.map((item) => Map<String, dynamic>.from(item)).toList(),
     };
+  }
+
+  @override
+  Future<Map<String, dynamic>?> readRemoteStreamSettings() async =>
+      savedRemoteStreamSettings;
+
+  @override
+  Future<void> writeRemoteStreamSettings(Map<String, Object?> settings) async {
+    savedRemoteStreamSettings = Map<String, dynamic>.from(settings);
   }
 }
 
@@ -660,6 +670,26 @@ void main() {
       );
       expect(command['text'], 'Русский текст 123');
     });
+
+    testWidgets(
+      'saved LIVE preferences auto-start the selected stream profile and cursor mode',
+      (tester) async {
+        storage.savedRemoteStreamSettings = <String, dynamic>{
+          'profile': 'economical',
+          'autoStartLive': true,
+          'embedCursorInVideo': true,
+        };
+        await _pumpRemoteScreen(tester, client, storage);
+        await _connectToFakeClient(tester, client);
+
+        await _pumpSeveral(tester, count: 6);
+        final start = client.commands.singleWhere(
+          (message) => message['type'] == 'webrtc_start',
+        );
+        expect(start['preset'], 'economical');
+        expect(start['cursorMode'], 'embedded');
+      },
+    );
 
     testWidgets('screen resolution actions are sent to the connected client', (
       tester,

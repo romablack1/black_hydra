@@ -88,6 +88,12 @@ class FlutterScreenCapture : public MediaListObserver,
   // over results without a task runner, so a result must not be completed
   // from the worker thread directly.
   void PostResult(std::function<void()> reply);
+#ifdef BLACK_HYDRA_HAVE_KWIN
+  // Cursor metadata is lossy state: while the Flutter thread is busy, keep
+  // only the newest position instead of queuing an ever-growing event backlog.
+  void PostCursorEvent(EncodableMap payload);
+  void FlushCursorEvent();
+#endif
 
  private:
   FlutterWebRTCBase* base_;
@@ -145,6 +151,12 @@ class FlutterScreenCapture : public MediaListObserver,
   std::map<std::string, std::shared_ptr<KWinScreencastCapture>> kwin_captures_;
   std::string active_kwin_track_id_;
   bool kwin_starting_ = false;
+
+  // PipeWire may emit cursor metadata faster than Flutter can render it.
+  // Coalesce pending events and preserve a not-yet-delivered bitmap update.
+  std::mutex cursor_event_mutex_;
+  EncodableMap pending_cursor_event_;
+  bool cursor_event_scheduled_ = false;
 #endif
 };
 

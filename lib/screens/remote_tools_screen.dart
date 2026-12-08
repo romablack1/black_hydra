@@ -19,6 +19,7 @@ import '../services/remote_audio_playback.dart';
 import '../services/remote_audio_capture.dart';
 import '../services/remote_webrtc_session.dart';
 import '../services/remote_tools_storage.dart';
+import '../models/remote_stream_profile.dart';
 import '../widgets/keyboard_panel.dart';
 
 typedef RemoteToolsClientFactory = RemoteToolsClient Function();
@@ -148,6 +149,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   final HydraWebRtcSession _webrtcSession = HydraWebRtcSession();
   bool _webrtcNegotiating = false;
   bool _webrtcVideoReady = false;
+  RemoteStreamProfile _streamProfile = RemoteStreamProfile.smooth;
+  bool _autoStartLive = false;
+  bool _embedCursorInVideo = true;
   Timer? _webrtcStatsTimer;
   String _webrtcStatsLine = '';
   bool _webrtcStatsUpdating = false;
@@ -265,6 +269,16 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
   Future<void> _loadSavedHostUrl() async {
     try {
+      final settings = await _storage.readRemoteStreamSettings();
+      if (settings != null && mounted) {
+        setState(() {
+          _streamProfile = RemoteStreamProfile.fromWire(settings['profile']);
+          _autoStartLive = settings['autoStartLive'] == true;
+          _embedCursorInVideo = settings['embedCursorInVideo'] is bool
+              ? settings['embedCursorInVideo'] as bool
+              : true;
+        });
+      }
       final saved = await _storage.readLastHostUrl();
       if (saved != null && saved.trim().isNotEmpty && mounted) {
         setState(() => _url.text = saved.trim());
@@ -336,6 +350,19 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       // accidental inline credentials must never become part of this setting.
       await _storage.writeLastHostUrl(origin);
     } catch (_) {}
+  }
+
+  Future<void> _persistRemoteStreamSettings() async {
+    try {
+      await _storage.writeRemoteStreamSettings(<String, Object?>{
+        'profile': _streamProfile.wireValue,
+        'autoStartLive': _autoStartLive,
+        'embedCursorInVideo': _embedCursorInVideo,
+      });
+    } on Object {
+      // Streaming preferences are optional; a storage failure must not
+      // interrupt an established remote-control session.
+    }
   }
 
   @override
@@ -435,10 +462,10 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
             _events.insert(0, 'Подключение установлено: $url');
           });
         }
+        // Optional LIVE auto-start is opt-in. The host still controls the
+        // native KWin/XDG capture permission and must confirm any OS prompt.
+        if (_autoStartLive) unawaited(_requestLiveVideo());
         await _refreshFiles(silent: true);
-        // Start from the authenticated JPEG/WSS preview. The user starts LIVE
-        // explicitly so the host-side KDE chooser remains visible and can be
-        // confirmed before WebRTC takes over the video surface.
         _toast('BLACK HYDRA подключена.');
       } on Object catch (error) {
         await client.dispose();
@@ -761,9 +788,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       _webrtcStatus = 'Запрашиваем WebRTC-видео у HOST…';
     });
     try {
+      _clearRemoteCursor();
       await client.send(<String, Object?>{
         'type': 'webrtc_start',
-        'preset': 'low_latency',
+        'preset': _streamProfile.wireValue,
+        'cursorMode': _embedCursorInVideo ? 'embedded' : 'metadata',
       });
     } on Object catch (error) {
       if (mounted) {
@@ -2277,10 +2306,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _pendingDirectPoint = localPosition;
     _pendingDirectSurfaceSize = surfaceSize;
     if (_directMoveTimer?.isActive == true) return;
-    // Coalesce pointer events into ~30 Hz absolute cursor updates. The latest
-    // point wins, so a slow ydotool process never accumulates stale positions.
+    // Coalesce high-rate touch events into approximately 60 Hz absolute
+    // pointer updates. KDE RemoteDesktop/EIS handles these without spawning
+    // one helper process per point; the latest point always wins.
     _directMoveTimer = Timer(
-      const Duration(milliseconds: 33),
+      const Duration(milliseconds: 16),
       _flushDirectMove,
     );
   }
@@ -2409,7 +2439,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _pendingMouseDx = (_pendingMouseDx + dx).clamp(-2000, 2000).toInt();
     _pendingMouseDy = (_pendingMouseDy + dy).clamp(-2000, 2000).toInt();
     if (_trackpadMoveTimer?.isActive == true) return;
-    _trackpadMoveTimer = Timer(const Duration(milliseconds: 33), () {
+    _trackpadMoveTimer = Timer(const Duration(milliseconds: 16), () {
       final pendingDx = _pendingMouseDx;
       final pendingDy = _pendingMouseDy;
       _pendingMouseDx = 0;
@@ -3776,6 +3806,87 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                     ),
                   ),
                 ],
+              ),
+              Theme(
+                data: Theme.of(context).copyWith(
+                  dividerColor: const Color(0xFF392451),
+                ),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  dense: true,
+                  title: Text(
+                    'Настройки LIVE · ${_streamProfile.label}',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFD8B4FE),
+                    ),
+                  ),
+                  children: [
+                    DropdownButtonFormField<RemoteStreamProfile>(
+                      value: _streamProfile,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Профиль видеопотока',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      items: RemoteStreamProfile.values
+                          .map(
+                            (profile) => DropdownMenuItem<RemoteStreamProfile>(
+                              value: profile,
+                              child: Text(
+                                profile.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (profile) {
+                        if (profile == null) return;
+                        setState(() => _streamProfile = profile);
+                        unawaited(_persistRemoteStreamSettings());
+                      },
+                    ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text(
+                        'Автозапуск LIVE при подключении',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      subtitle: const Text(
+                        'При включении HOST может запросить разрешение захвата экрана',
+                        style: TextStyle(fontSize: 9),
+                      ),
+                      value: _autoStartLive,
+                      onChanged: (value) {
+                        setState(() => _autoStartLive = value);
+                        unawaited(_persistRemoteStreamSettings());
+                      },
+                    ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text(
+                        'Синхронизировать курсор с видео',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      subtitle: Text(
+                        _embedCursorInVideo
+                            ? 'Курсор встроен в видеокадры — точнее синхронизация'
+                            : 'Отдельный слой курсора — форма остаётся независимой',
+                        style: const TextStyle(fontSize: 9),
+                      ),
+                      value: _embedCursorInVideo,
+                      onChanged: (value) {
+                        setState(() => _embedCursorInVideo = value);
+                        unawaited(_persistRemoteStreamSettings());
+                      },
+                    ),
+                  ],
+                ),
               ),
               if (_webrtcVideoReady && _webrtcStatsLine.isNotEmpty)
                 Align(
