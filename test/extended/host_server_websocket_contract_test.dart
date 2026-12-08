@@ -43,7 +43,6 @@ class _FakeHydraRemoteMicrophoneSink implements HydraRemoteMicrophoneSink {
   }
 }
 
-
 class _ControlledHydraWebRtcSession extends HydraWebRtcSession {
   _ControlledHydraWebRtcSession({required this.blockClose});
 
@@ -477,12 +476,14 @@ void main() {
         expect(
           webRtcSessions,
           hasLength(1),
-          reason: 'HOST must not construct a second capture while the old close() is pending.',
+          reason:
+              'HOST must not construct a second capture while the old close() is pending.',
         );
         expect(
           secondReceived.where((event) => event['type'] == 'webrtc_offer'),
           isEmpty,
-          reason: 'A new SDP offer must not be sent before KWin/PipeWire teardown finishes.',
+          reason:
+              'A new SDP offer must not be sent before KWin/PipeWire teardown finishes.',
         );
         expect(webRtcSessions.single.captureStarted, isTrue);
 
