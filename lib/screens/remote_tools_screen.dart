@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -66,9 +67,7 @@ class _RemoteCursorState {
     required this.visible,
     required this.width,
     required this.height,
-    required this.rgba,
-    this.cursorId = 0,
-    this.predicted = false,
+    required this.image,
   });
 
   final double x;
@@ -80,9 +79,7 @@ class _RemoteCursorState {
   final bool visible;
   final int width;
   final int height;
-  final Uint8List? rgba;
-  final int cursorId;
-  final bool predicted;
+  final ui.Image? image;
 }
 
 class RemoteToolsScreen extends StatefulWidget {
@@ -142,6 +139,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       ValueNotifier<Uint8List?>(null);
   final ValueNotifier<_RemoteCursorState?> _remoteCursor =
       ValueNotifier<_RemoteCursorState?>(null);
+  int _cursorBitmapGeneration = 0;
   bool _connected = false;
   String? _connectionError;
   final HydraAndroidAudioPlayback _audioPlayback = HydraAndroidAudioPlayback();
@@ -350,6 +348,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _webrtcStatsTimer = null;
     _frameGeneration++;
     _remoteScreenFrame.dispose();
+    _clearRemoteCursor();
     _remoteCursor.dispose();
     _screenTransformation.dispose();
     _webrtcSession.onStateChanged = null;
@@ -857,7 +856,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       return;
     }
     if (type == 'cursor') {
-      _applyRemoteCursorEvent(event);
+      unawaited(_applyRemoteCursorEvent(event));
       return;
     }
     if (type == 'webrtc_status') {
@@ -868,7 +867,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           if (state == 'stopped' || state == 'capture_failed') {
             _webrtcNegotiating = false;
             _webrtcVideoReady = false;
-            _remoteCursor.value = null;
+            _clearRemoteCursor();
           }
         });
       }
@@ -1121,7 +1120,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       _remoteScreenWidth = 0;
       _remoteScreenHeight = 0;
       _remoteScreenFrame.value = null;
-      _remoteCursor.value = null;
+      _clearRemoteCursor();
       _webrtcNegotiating = false;
       _webrtcVideoReady = false;
       _webrtcStatus = 'Соединение закрыто.';
@@ -2045,32 +2044,46 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
 
-  void _applyRemoteCursorEvent(Map<String, dynamic> event) {
+  Future<ui.Image> _decodeCursorImage(
+    Uint8List rgba,
+    int width,
+    int height,
+  ) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    try {
+      descriptor = ui.ImageDescriptor.raw(
+        buffer,
+        width: width,
+        height: height,
+        pixelFormat: ui.PixelFormat.rgba8888,
+        rowBytes: width * 4,
+      );
+      codec = await descriptor.instantiateCodec();
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } finally {
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer.dispose();
+    }
+  }
+
+  void _clearRemoteCursor() {
+    _cursorBitmapGeneration++;
+    final oldImage = _remoteCursor.value?.image;
+    _remoteCursor.value = null;
+    oldImage?.dispose();
+  }
+
+  Future<void> _applyRemoteCursorEvent(Map<String, dynamic> event) async {
     final current = _remoteCursor.value;
     final nextWidth = (event['width'] as num?)?.toInt() ??
         current?.width ?? 0;
     final nextHeight = (event['height'] as num?)?.toInt() ??
         current?.height ?? 0;
-    Uint8List? rgba = current?.rgba;
-    final encoded = event['rgbaBase64'];
-    if (encoded is String && encoded.isNotEmpty) {
-      try {
-        final decoded = base64Decode(encoded);
-        final expectedBytes = nextWidth * nextHeight * 4;
-        if (nextWidth > 0 &&
-            nextHeight > 0 &&
-            nextWidth <= 1024 &&
-            nextHeight <= 1024 &&
-            expectedBytes == decoded.length &&
-            decoded.length <= 4 * 1024 * 1024) {
-          rgba = Uint8List.fromList(decoded);
-        }
-      } on FormatException {
-        // Ignore malformed cursor artwork; the last valid bitmap remains cached.
-      }
-    }
-
-    _remoteCursor.value = _RemoteCursorState(
+    final nextState = _RemoteCursorState(
       x: (event['x'] as num?)?.toDouble() ?? current?.x ?? 0,
       y: (event['y'] as num?)?.toDouble() ?? current?.y ?? 0,
       frameWidth: (event['frameWidth'] as num?)?.toInt() ??
@@ -2086,10 +2099,56 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       visible: event['visible'] as bool? ?? current?.visible ?? false,
       width: nextWidth,
       height: nextHeight,
-      rgba: rgba,
-      cursorId: (event['cursorId'] as num?)?.toInt() ??
-          current?.cursorId ?? 0,
+      image: current?.image,
     );
+    _remoteCursor.value = nextState;
+
+    final encoded = event['rgbaBase64'];
+    if (encoded is! String || encoded.isEmpty ||
+        nextWidth <= 0 || nextHeight <= 0 ||
+        nextWidth > 1024 || nextHeight > 1024) {
+      return;
+    }
+    final generation = ++_cursorBitmapGeneration;
+    try {
+      final decoded = base64Decode(encoded);
+      final expectedBytes = nextWidth * nextHeight * 4;
+      if (decoded.length != expectedBytes ||
+          decoded.length > 4 * 1024 * 1024) {
+        return;
+      }
+      final image = await _decodeCursorImage(
+        Uint8List.fromList(decoded),
+        nextWidth,
+        nextHeight,
+      );
+      if (!mounted || generation != _cursorBitmapGeneration) {
+        image.dispose();
+        return;
+      }
+      final latest = _remoteCursor.value ?? nextState;
+      final previousImage = latest.image;
+      _remoteCursor.value = _RemoteCursorState(
+        x: latest.x,
+        y: latest.y,
+        frameWidth: latest.frameWidth,
+        frameHeight: latest.frameHeight,
+        hotspotX: latest.hotspotX,
+        hotspotY: latest.hotspotY,
+        visible: latest.visible,
+        width: nextWidth,
+        height: nextHeight,
+        image: image,
+      );
+      if (previousImage != null && previousImage != image) {
+        previousImage.dispose();
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        _pendingEvents.add('Не удалось декодировать курсор PipeWire: $error');
+        _queueUiFlush();
+      }
+    }
   }
 
   void _predictCursorAt(Offset localPosition, Size surfaceSize) {
@@ -2108,9 +2167,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       visible: true,
       width: current?.width ?? 0,
       height: current?.height ?? 0,
-      rgba: current?.rgba,
-      cursorId: current?.cursorId ?? 0,
-      predicted: true,
+      image: current?.image,
     );
   }
 
@@ -2143,9 +2200,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       visible: true,
       width: current.width,
       height: current.height,
-      rgba: current.rgba,
-      cursorId: current.cursorId,
-      predicted: true,
+      image: current.image,
     );
   }
 
@@ -2189,15 +2244,12 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           width: cursorWidth,
           height: cursorHeight,
           child: IgnorePointer(
-            child: cursor.rgba != null &&
-                    cursor.width > 0 &&
-                    cursor.height > 0
-                ? Image.memory(
-                    cursor.rgba!,
+            child: cursor.image != null
+                ? RawImage(
+                    image: cursor.image,
                     width: cursorWidth,
                     height: cursorHeight,
                     fit: BoxFit.fill,
-                    gaplessPlayback: true,
                     filterQuality: FilterQuality.none,
                   )
                 : CustomPaint(
