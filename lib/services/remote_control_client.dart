@@ -368,7 +368,7 @@ class HydraRemoteClient implements RemoteToolsClient {
     'type': 'mouse_move',
     'dx': dx,
     'dy': dy,
-  }, timeout: const Duration(seconds: 3));
+  }, timeout: const Duration(seconds: 8));
 
   Future<Map<String, dynamic>> clickMouse(String button) async {
     final result = await request({
@@ -385,14 +385,14 @@ class HydraRemoteClient implements RemoteToolsClient {
   Future<Map<String, dynamic>> scrollMouse(int deltaY) => request({
     'type': 'mouse_scroll',
     'deltaY': deltaY,
-  }, timeout: const Duration(seconds: 3));
+  }, timeout: const Duration(seconds: 8));
 
   Future<Map<String, dynamic>> sendKey(String key, bool down) async {
     final result = await request({
       'type': 'key',
       'key': key,
       'down': down,
-    }, timeout: const Duration(seconds: 3));
+    }, timeout: const Duration(seconds: 8));
     if (result['ok'] != true)
       throw StateError(
         result['message']?.toString() ??

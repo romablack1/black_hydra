@@ -1,4 +1,4 @@
 BLACK HYDRA
-Version: 1.2.4+39
-Base: 1.2.4+38
-Release: Linux renderer stability: disable Impeller on Linux; retain JPEG-to-LIVE handoff
+Version: 1.2.4+42
+Base: 1.2.4+41
+Release: EIS Direct fallbacks and independent KWin cursor channel

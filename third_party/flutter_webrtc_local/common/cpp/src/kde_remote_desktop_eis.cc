@@ -775,10 +775,10 @@ struct KdeRemoteDesktopEis::Impl {
       *new_restore = rotated;
     }
     g_variant_unref(start_results);
-    if ((devices_granted & (kPortalDeviceKeyboard | kPortalDevicePointer)) !=
-        (kPortalDeviceKeyboard | kPortalDevicePointer)) {
+    if ((devices_granted & (kPortalDeviceKeyboard | kPortalDevicePointer |
+                              kPortalDeviceTouchscreen)) == 0) {
       g_set_error(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
-                  "Portal did not grant both keyboard and pointer devices");
+                  "Portal did not grant any supported input device");
       return false;
     }
     *granted_devices = devices_granted;
@@ -998,7 +998,7 @@ struct KdeRemoteDesktopEis::Impl {
     }
     const auto device_deadline = std::chrono::steady_clock::now() +
                                  std::chrono::seconds(5);
-    while ((ready_caps.load(std::memory_order_acquire) & 3u) != 3u &&
+    while (ready_caps.load(std::memory_order_acquire) == 0 &&
            std::chrono::steady_clock::now() < device_deadline && !IsStopping()) {
       pollfd pfd{ei_get_fd(ei_context), POLLIN | POLLERR | POLLHUP, 0};
       const int polled = poll(&pfd, 1, 100);
@@ -1007,10 +1007,10 @@ struct KdeRemoteDesktopEis::Impl {
         DrainEiEvents();
       }
     }
-    if (IsStopping() || (ready_caps.load(std::memory_order_acquire) & 3u) != 3u) {
+    if (IsStopping() || ready_caps.load(std::memory_order_acquire) == 0) {
       result.error = IsStopping()
           ? "RemoteDesktop startup was cancelled"
-          : "EIS connected but did not expose both ready pointer and keyboard devices";
+          : "EIS connected but did not expose a ready input device";
       Cleanup();
       callback(std::move(result));
       return;
@@ -1112,8 +1112,10 @@ void KdeRemoteDesktopEis::Stop() {
 
 bool KdeRemoteDesktopEis::active() const {
   std::lock_guard<std::mutex> lock(impl_->mutex);
+  // RemoteDesktop may expose a touch-only or pointer-only EIS device. The
+  // caller checks individual capabilities before dispatching each event.
   return impl_->is_active && impl_->connected.load(std::memory_order_acquire) &&
-         ((impl_->ready_caps.load(std::memory_order_acquire) & 3u) == 3u);
+         impl_->ready_caps.load(std::memory_order_acquire) != 0;
 }
 
 uint32_t KdeRemoteDesktopEis::capabilities() const {

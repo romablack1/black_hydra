@@ -778,7 +778,7 @@ void main() {
           'type': 'telemetry',
           'remoteDesktopInputSupported': true,
           'remoteDesktopInputActive': true,
-          'remoteDesktopInputCapabilities': 131,
+          'remoteDesktopInputCapabilities': 163,
           'remoteDesktopInputError': '',
         });
         await _pumpSeveral(tester, count: 4);
@@ -811,6 +811,45 @@ void main() {
         expect(
           client.commands.any((message) => message['type'] == 'mouse_click'),
           isTrue,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Direct falls back to EIS Touch when mouse pointer is unavailable',
+      (tester) async {
+        await _pumpRemoteScreen(tester, client, storage);
+        await _connectToFakeClient(tester, client);
+        client.emit(<String, dynamic>{
+          'type': 'telemetry',
+          'remoteDesktopInputSupported': true,
+          'remoteDesktopInputActive': true,
+          'remoteDesktopInputCapabilities': 6, // Keyboard + touch only.
+          'remoteDesktopInputError': '',
+        });
+        await _pumpSeveral(tester, count: 4);
+        await tester.tap(find.text('Direct'));
+        await tester.pump();
+
+        final surface = find.byWidgetPredicate(
+          (widget) =>
+              widget is Listener &&
+              widget.onPointerDown != null &&
+              widget.onPointerMove != null &&
+              widget.onPointerUp != null,
+        );
+        await tester.tap(surface);
+        await _pumpSeveral(tester, count: 4);
+        final gesture = client.commands.firstWhere(
+          (message) => message['type'] == 'gesture',
+        );
+        expect(gesture['action'], 'tap');
+        expect(gesture['x'], isA<double>());
+        expect(gesture['y'], isA<double>());
+        expect(
+          client.commands.any((message) => message['type'] == 'mouse_move_absolute'),
+          isFalse,
         );
         expect(tester.takeException(), isNull);
       },

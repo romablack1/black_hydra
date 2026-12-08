@@ -327,6 +327,12 @@ class HydraWebRtcSession {
       if (trackId.isNotEmpty) {
         final stream = _localStream;
         if (stream == null) {
+          final previous = _pendingNativeCursorMetadata[trackId];
+          if (previous != null && cursor['rgba'] is! List && previous['rgba'] is List) {
+            cursor['rgba'] = previous['rgba'];
+            cursor['width'] = previous['width'];
+            cursor['height'] = previous['height'];
+          }
           _pendingNativeCursorMetadata[trackId] = cursor;
         } else if (stream.getVideoTracks().any((track) => track.id == trackId)) {
           onCursorMetadata?.call(cursor);

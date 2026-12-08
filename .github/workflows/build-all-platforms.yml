@@ -245,8 +245,32 @@ jobs:
       - name: Prepare Apple platform runners
         run: bash scripts/prepare-platforms-macos.sh
       - run: flutter pub get
-      - name: Build iOS without Apple signing
-        run: flutter build ios --release --no-codesign --no-pub
+      - name: Configure iOS Xcode project
+        run: flutter build ios --config-only --no-pub
+      - name: Build unsigned iOS app without a Development Team
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/black-hydra-ios-derived"
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          APP_SOURCE="$DERIVED_DATA/Build/Products/Release-iphoneos/Runner.app"
+          if [[ ! -d "$APP_SOURCE" ]]; then
+            echo "xcodebuild completed without producing Runner.app"
+            find "$DERIVED_DATA/Build/Products" -maxdepth 4 -print || true
+            exit 1
+          fi
+          mkdir -p build/ios/iphoneos
+          ditto "$APP_SOURCE" build/ios/iphoneos/Runner.app
       - name: Package unsigned iOS app bundle
         shell: bash
         run: |

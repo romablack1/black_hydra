@@ -607,15 +607,14 @@ void KWinScreencastCapture::PipeWireParamChanged(
           SPA_POD_CHOICE_RANGE_Int(default_cursor_meta,
                                   min_cursor_meta, max_cursor_meta)))};
   if (metadata_params[0] == nullptr) {
-    self->SetStartupFailed("Failed to build PipeWire SPA_META_Cursor request");
-    return;
-  }
-  const int metadata_result =
-      pw_stream_update_params(self->pw_stream_, metadata_params, 1);
-  if (metadata_result < 0) {
-    self->SetStartupFailed(std::string("PipeWire cursor metadata request failed: ") +
-                           spa_strerror(metadata_result));
-    return;
+    g_warning("BLACK HYDRA: could not build optional PipeWire cursor metadata request; video capture remains active");
+  } else {
+    const int metadata_result =
+        pw_stream_update_params(self->pw_stream_, metadata_params, 1);
+    if (metadata_result < 0) {
+      g_warning("BLACK HYDRA: optional PipeWire cursor metadata request failed: %s; video capture remains active",
+                spa_strerror(metadata_result));
+    }
   }
   self->startup_cv_.notify_all();
 }
@@ -720,13 +719,7 @@ void KWinScreencastCapture::PublishCursorMetadata(
               bitmap_update = false;
               break;
           }
-          if (!update.rgba.empty() && out == update.rgba.data() +
-                  static_cast<size_t>(y) * width * 4U +
-                  static_cast<size_t>(x) * 4U) {
-            // Continue while the format is supported.
-          } else if (update.rgba.empty()) {
-            break;
-          }
+          if (update.rgba.empty()) break;
         }
         if (update.rgba.empty()) break;
       }

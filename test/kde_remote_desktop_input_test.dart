@@ -93,7 +93,7 @@ void main() {
             'error': '',
           };
         case 'blackHydraRemoteDesktopCapabilities':
-          return 131; // Generic pointer + keyboard + relative pointer.
+          return 163; // Generic pointer + keyboard + relative pointer + button.
         case 'blackHydraRemoteDesktopStop':
           return true;
         default:
@@ -105,6 +105,7 @@ void main() {
     expect(input.supportsAbsolutePointer, isFalse);
     expect(input.supportsTouch, isFalse);
     expect(input.supportsRelativePointer, isTrue);
+    expect(input.supportsButtons, isTrue);
     await input.stop();
   });
 
