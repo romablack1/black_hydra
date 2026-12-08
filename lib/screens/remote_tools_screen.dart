@@ -3997,8 +3997,10 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         ),
       );
     } finally {
-      _screenTransformation.value = previewTransform;
-      if (mounted) setState(() => _fullscreenViewerOpen = false);
+      if (mounted) {
+        _screenTransformation.value = previewTransform;
+        setState(() => _fullscreenViewerOpen = false);
+      }
     }
   }
 
