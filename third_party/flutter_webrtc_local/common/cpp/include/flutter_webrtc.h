@@ -1,0 +1,62 @@
+#ifndef PLUGINS_FLUTTER_WEBRTC_HXX
+#define PLUGINS_FLUTTER_WEBRTC_HXX
+
+#include "flutter_common.h"
+
+#include "flutter_data_channel.h"
+#include "flutter_data_packet_cryptor.h"
+#include "flutter_frame_cryptor.h"
+#include "flutter_media_stream.h"
+#include "flutter_peerconnection.h"
+#include "flutter_screen_capture.h"
+#ifdef BLACK_HYDRA_HAVE_KDE_EIS
+#include "kde_remote_desktop_eis.h"
+#endif
+#include "flutter_video_renderer.h"
+
+#include "libwebrtc.h"
+#include "rtc_logging.h"
+
+namespace flutter_webrtc_plugin {
+
+using namespace libwebrtc;
+
+class FlutterWebRTCPlugin : public flutter::Plugin {
+ public:
+  virtual BinaryMessenger* messenger() = 0;
+
+  virtual TextureRegistrar* textures() = 0;
+
+  virtual TaskRunner* task_runner() = 0;
+};
+
+class FlutterWebRTC : public FlutterWebRTCBase,
+                      public FlutterVideoRendererManager,
+                      public FlutterMediaStream,
+                      public FlutterPeerConnection,
+                      public FlutterScreenCapture,
+                      public FlutterDataChannel,
+                      public FlutterFrameCryptor,
+                      public FlutterDataPacketCryptor {
+ public:
+  FlutterWebRTC(FlutterWebRTCPlugin* plugin);
+  virtual ~FlutterWebRTC();
+
+  void StopScreenCaptureForTrack(const std::string& track_id) override;
+
+  void HandleMethodCall(const MethodCallProxy& method_call,
+                        std::unique_ptr<MethodResultProxy> result);
+
+ private:
+  void initLoggerCallback(RTCLoggingSeverity severity);
+  RTCLoggingSeverity str2LogSeverity(std::string str);
+
+#ifdef BLACK_HYDRA_HAVE_KDE_EIS
+  // Separate lifetime from WSS and screen capture: one RemoteDesktop/EIS session.
+  KdeRemoteDesktopEis kde_remote_desktop_eis_;
+#endif
+};
+
+}  // namespace flutter_webrtc_plugin
+
+#endif  // PLUGINS_FLUTTER_WEBRTC_HXX

@@ -1,0 +1,1392 @@
+BLACK HYDRA — LOCAL TEST AUDIT SNAPSHOT
+Created: 2026-12-02T18:28:54+03:00
+Root: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+
+
+
+========== GIT STATE ==========
+git version 2.56.1
+## test/coverage-hardening-20261202...origin/test/coverage-hardening-20261202
+ M MANIFEST_SHA256.txt
+ M coverage/lcov.info
+ M lib/services/host_server.dart
+ M lib/services/windows_native_input.dart
+ M test/connection_service_test.dart
+ M test/extended/host_platform_bridge_contract_test.dart
+ M test/widget/remote_session_screens_widget_test.dart
+?? audit_reports/coverage-summary.txt
+?? audit_reports/coverage_hardening_phase1/
+?? audit_reports/test_blueprint/
+?? audit_reports/test_fix_backups/
+?? audit_reports/test_runs/
+?? black_hydra_export_test_audit.sh
+?? lib/services/host_server_helpers.dart
+?? scripts/coverage-roadmap.sh
+?? test/extended/host_server_helpers_contract_test.dart
+?? test/extended/host_server_protocol_security_test.dart
+?? test/extended/host_server_terminal_security_test.dart
+?? test/extended/windows_native_input_contract_test.dart
+
+HEAD:
+ee3aac8578d88eded5de8517c5374f72e2be8073
+5c6302268829c9deb3108bc495a2d9ad6a465071
+2026-12-02T16:49:30+03:00
+docs: record first coverage hardening test batch
+
+Recent history:
+e09ff25 (refs/stash) On test/coverage-hardening-20261202: before-coverage-hardening-phase1-20261202
+73b003c index on test/coverage-hardening-20261202: ee3aac8 docs: record first coverage hardening test batch
+3d1d967 untracked files on test/coverage-hardening-20261202: ee3aac8 docs: record first coverage hardening test batch
+ee3aac8 (HEAD -> test/coverage-hardening-20261202, origin/test/coverage-hardening-20261202) docs: record first coverage hardening test batch
+5c63022 style: format connection failure tests
+69b49a2 test: cover connection check failure paths
+ea20fb9 test: refresh widget test manifest hash
+38e8f18 test: make screen widget interactions viewport-safe
+f882597 test: include remote screen widgets in manifest
+529e20b test: stabilize screen validation widget cases
+01205d0 test: cover session game and mirror screens
+0d21086 test: add platform bridge contract hash
+77d0add test: cover host platform bridge contract
+ce87862 docs: add comprehensive testing plan and coverage matrix
+f498c21 (origin/main, origin/HEAD, main) Merge pull request #2 from romablack1/docs/coverage-report-20261202
+3e3a2ab (origin/docs/coverage-report-20261202, docs/coverage-report-20261202) docs: correct test coverage report
+251a9e0 Merge pull request #1 from romablack1/test-suite/expanded-20261202-003854
+ab7998a (origin/test-suite/expanded-20261202-003854, test-suite/expanded-20261202-003854) docs: fix test suite README and manifest
+e5dd55c test: expand integration and widget coverage
+84224de Merge remote history, custom README
+
+Upstream:
+origin/test/coverage-hardening-20261202
+
+Tracked diff summary (working tree vs HEAD):
+ MANIFEST_SHA256.txt                                |    9 +-
+ coverage/lcov.info                                 | 6216 +++++++++++++-------
+ lib/services/host_server.dart                      |   88 +-
+ lib/services/windows_native_input.dart             |  112 +-
+ test/connection_service_test.dart                  |   25 +-
+ .../host_platform_bridge_contract_test.dart        |  186 +-
+ .../widget/remote_session_screens_widget_test.dart |  156 +-
+ 7 files changed, 4420 insertions(+), 2372 deletions(-)
+
+Staged diff summary:
+
+
+========== TOOLCHAIN ==========
+Flutter 3.50.1 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ae9b586f34 (2 недели назад) • 2026-11-18 17:01:07 -0800
+Engine • hash 51379e6df48ea8ee7205623b90fe66491cad8df3 (revision 4d35714800) (14 days ago) • 2026-11-18 01:50:07.000Z
+Tools • Dart 3.14.0 • DevTools 2.61.0
+Dart SDK version: 3.14.0 (stable) (Wed Nov 4 16:28:39 2026 -0800) on "linux_x64"
+Python 3.14.10
+ M MANIFEST_SHA256.txt
+ M coverage/lcov.info
+ M lib/services/host_server.dart
+ M lib/services/windows_native_input.dart
+ M test/connection_service_test.dart
+ M test/extended/host_platform_bridge_contract_test.dart
+ M test/widget/remote_session_screens_widget_test.dart
+?? audit_reports/coverage-summary.txt
+?? audit_reports/coverage_hardening_phase1/20261202_165534/targeted-tests.log
+?? audit_reports/coverage_hardening_phase1/button_finder_20261202_170540/widget-tests.log
+?? audit_reports/coverage_hardening_phase1/combined_20261202_170632/full-suite.log
+?? audit_reports/coverage_hardening_phase1/combined_20261202_170632/targeted-tests.log
+?? audit_reports/coverage_hardening_phase1/fix_20261202_170257/widget-tests.log
+?? audit_reports/coverage_hardening_phase1/helpers_20261202_175118/helpers.log
+?? audit_reports/coverage_hardening_phase1/helpers_platform_fix_20261202_175739/helpers.log
+?? audit_reports/coverage_hardening_phase1/host_protocol_20261202_171928/protocol-security.log
+?? audit_reports/coverage_hardening_phase1/host_protocol_fix_20261202_172536/protocol-security.log
+?? audit_reports/coverage_hardening_phase1/sunshine_20261202_170435/widget-tests.log
+?? audit_reports/coverage_hardening_phase1/terminal_security_20261202_173707/terminal-security.log
+?? audit_reports/test_blueprint/20261202_182854/audit-report.txt
+?? audit_reports/test_fix_backups/button_finder_20261202_170540/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/button_finder_20261202_170540/remote_session_screens_widget_test.dart
+?? audit_reports/test_fix_backups/helpers_20261202_175118/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/helpers_20261202_175118/host_server.dart
+?? audit_reports/test_fix_backups/helpers_platform_20261202_175353/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/helpers_platform_20261202_175353/host_server_helpers_contract_test.dart
+?? audit_reports/test_fix_backups/helpers_platform_fix_20261202_175739/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/helpers_platform_fix_20261202_175739/host_server_helpers_contract_test.dart
+?? audit_reports/test_fix_backups/host_protocol_20261202_171928/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/host_server_dispose_20261202_172536/host_server.dart
+?? audit_reports/test_fix_backups/jpeg_non_marker_20261202_181013/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/jpeg_non_marker_20261202_181013/coverage-roadmap.log
+?? audit_reports/test_fix_backups/jpeg_non_marker_20261202_181013/host_server_helpers_contract_test.dart
+?? audit_reports/test_fix_backups/phase1_20261202_170257/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/phase1_20261202_170257/remote_session_screens_widget_test.dart
+?? audit_reports/test_fix_backups/sunshine_20261202_170435/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/sunshine_20261202_170435/remote_session_screens_widget_test.dart
+?? audit_reports/test_fix_backups/terminal_security_20261202_173707/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/windows_native_input_20261202_181845/MANIFEST_SHA256.txt
+?? audit_reports/test_fix_backups/windows_native_input_20261202_181845/coverage-roadmap.log
+?? audit_reports/test_fix_backups/windows_native_input_20261202_181845/windows_native_input.dart
+?? audit_reports/test_runs/20261202_170634/RESULT.txt
+?? audit_reports/test_runs/20261202_170634/coverage-summary-console.log
+?? audit_reports/test_runs/20261202_170634/coverage-summary.txt
+?? audit_reports/test_runs/20261202_170634/flutter-analyze.log
+?? audit_reports/test_runs/20261202_170634/flutter-test.log
+?? audit_reports/test_runs/20261202_170634/pub-get.log
+?? audit_reports/test_runs/20261202_172803/RESULT.txt
+?? audit_reports/test_runs/20261202_172803/coverage-summary-console.log
+?? audit_reports/test_runs/20261202_172803/coverage-summary.txt
+?? audit_reports/test_runs/20261202_172803/flutter-analyze.log
+?? audit_reports/test_runs/20261202_172803/flutter-test.log
+?? audit_reports/test_runs/20261202_172803/pub-get.log
+?? audit_reports/test_runs/20261202_173759/RESULT.txt
+?? audit_reports/test_runs/20261202_173759/coverage-summary-console.log
+?? audit_reports/test_runs/20261202_173759/coverage-summary.txt
+?? audit_reports/test_runs/20261202_173759/flutter-analyze.log
+?? audit_reports/test_runs/20261202_173759/flutter-test.log
+?? audit_reports/test_runs/20261202_173759/pub-get.log
+?? audit_reports/test_runs/20261202_175942/RESULT.txt
+?? audit_reports/test_runs/20261202_175942/coverage-summary-console.log
+?? audit_reports/test_runs/20261202_175942/coverage-summary.txt
+?? audit_reports/test_runs/20261202_175942/flutter-analyze.log
+?? audit_reports/test_runs/20261202_175942/flutter-test.log
+?? audit_reports/test_runs/20261202_175942/pub-get.log
+?? audit_reports/test_runs/20261202_180506/RESULT.txt
+?? audit_reports/test_runs/20261202_180506/coverage-summary-console.log
+?? audit_reports/test_runs/20261202_180506/coverage-summary.txt
+?? audit_reports/test_runs/20261202_180506/flutter-analyze.log
+?? audit_reports/test_runs/20261202_180506/flutter-test.log
+?? audit_reports/test_runs/20261202_180506/pub-get.log
+?? audit_reports/test_runs/20261202_181014/RESULT.txt
+?? audit_reports/test_runs/20261202_181014/coverage-summary-console.log
+?? audit_reports/test_runs/20261202_181014/coverage-summary.txt
+?? audit_reports/test_runs/20261202_181014/flutter-analyze.log
+?? audit_reports/test_runs/20261202_181014/flutter-test.log
+?? audit_reports/test_runs/20261202_181014/pub-get.log
+?? audit_reports/test_runs/20261202_181846/RESULT.txt
+?? audit_reports/test_runs/20261202_181846/coverage-summary-console.log
+?? audit_reports/test_runs/20261202_181846/coverage-summary.txt
+?? audit_reports/test_runs/20261202_181846/flutter-analyze.log
+?? audit_reports/test_runs/20261202_181846/flutter-test.log
+?? audit_reports/test_runs/20261202_181846/pub-get.log
+?? audit_reports/test_runs/full_regression_20261202_172803/coverage-summary.txt
+?? audit_reports/test_runs/full_regression_20261202_172803/full-suite.log
+?? audit_reports/test_runs/helpers_regression_20261202_175942/coverage-summary.txt
+?? audit_reports/test_runs/helpers_regression_20261202_175942/full-suite.log
+?? audit_reports/test_runs/terminal_regression_20261202_173759/coverage-summary.txt
+?? audit_reports/test_runs/terminal_regression_20261202_173759/full-suite.log
+?? black_hydra_export_test_audit.sh
+?? lib/services/host_server_helpers.dart
+?? scripts/coverage-roadmap.sh
+?? test/extended/host_server_helpers_contract_test.dart
+?? test/extended/host_server_protocol_security_test.dart
+?? test/extended/host_server_terminal_security_test.dart
+?? test/extended/windows_native_input_contract_test.dart
+
+
+========== PROJECT AND TEST INVENTORY ==========
+--- lib ---
+lib/main.dart
+lib/models/connection_profile.dart
+lib/screens/game_screen.dart
+lib/screens/home_screen.dart
+lib/screens/host_screen.dart
+lib/screens/mirror_screen.dart
+lib/screens/pin_gate.dart
+lib/screens/profile_editor.dart
+lib/screens/remote_tools_screen.dart
+lib/screens/session_screen.dart
+lib/services/app_storage.dart
+lib/services/connection_service.dart
+lib/services/host_platform_bridge.dart
+lib/services/host_server.dart
+lib/services/host_server_helpers.dart
+lib/services/host_telemetry.dart
+lib/services/remote_control_client.dart
+lib/services/windows_native_input.dart
+lib/widgets/hydra_brand.dart
+lib/widgets/keyboard_panel.dart
+--- test ---
+test/app_storage_test.dart
+test/connection_profile_test.dart
+test/connection_service_test.dart
+test/extended/app_storage_lifecycle_test.dart
+test/extended/connection_profile_contract_test.dart
+test/extended/host_platform_bridge_contract_test.dart
+test/extended/host_server_helpers_contract_test.dart
+test/extended/host_server_lifecycle_test.dart
+test/extended/host_server_protocol_security_test.dart
+test/extended/host_server_terminal_security_test.dart
+test/extended/host_server_transfer_edge_cases_test.dart
+test/extended/host_server_websocket_contract_test.dart
+test/extended/remote_client_contract_test.dart
+test/extended/remote_client_transfer_regression_test.dart
+test/extended/windows_native_input_contract_test.dart
+test/host_server_file_transfer_test.dart
+test/host_server_test.dart
+test/remote_control_client_file_transfer_test.dart
+test/support/fake_app_storage.dart
+test/widget/black_hydra_app_smoke_test.dart
+test/widget/keyboard_panel_widget_test.dart
+test/widget/pin_gate_widget_test.dart
+test/widget/profile_editor_widget_test.dart
+test/widget/remote_session_screens_widget_test.dart
+--- android ---
+android/app/build.gradle.kts
+android/app/src/debug/AndroidManifest.xml
+android/app/src/main/AndroidManifest.xml
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+android/app/src/main/kotlin/com/blackhydra/black_hydra/HydraAccessibilityService.kt
+android/app/src/main/kotlin/com/blackhydra/black_hydra/MainActivity.kt
+android/app/src/main/kotlin/com/blackhydra/black_hydra/ScreenCaptureService.kt
+android/app/src/main/res/drawable/launch_background.xml
+android/app/src/main/res/drawable-v21/launch_background.xml
+android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+android/app/src/main/res/values/hydra_strings.xml
+android/app/src/main/res/values-night/styles.xml
+android/app/src/main/res/values/styles.xml
+android/app/src/main/res/xml/hydra_accessibility_service.xml
+android/app/src/profile/AndroidManifest.xml
+android/black_hydra_android.iml
+android/build.gradle.kts
+android/.gitignore
+android/gradle.properties
+android/gradlew
+android/gradlew.bat
+android/gradle/wrapper/gradle-wrapper.jar
+android/gradle/wrapper/gradle-wrapper.properties
+android/local.properties
+android/settings.gradle.kts
+--- linux ---
+linux/CMakeLists.txt
+linux/flutter/CMakeLists.txt
+linux/flutter/ephemeral/flutter_linux/fl_application.h
+linux/flutter/ephemeral/flutter_linux/fl_basic_message_channel.h
+linux/flutter/ephemeral/flutter_linux/fl_binary_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_binary_messenger.h
+linux/flutter/ephemeral/flutter_linux/fl_dart_project.h
+linux/flutter/ephemeral/flutter_linux/fl_engine.h
+linux/flutter/ephemeral/flutter_linux/fl_event_channel.h
+linux/flutter/ephemeral/flutter_linux/fl_json_message_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_json_method_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_message_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_method_call.h
+linux/flutter/ephemeral/flutter_linux/fl_method_channel.h
+linux/flutter/ephemeral/flutter_linux/fl_method_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_method_response.h
+linux/flutter/ephemeral/flutter_linux/fl_pixel_buffer_texture.h
+linux/flutter/ephemeral/flutter_linux/fl_plugin_registrar.h
+linux/flutter/ephemeral/flutter_linux/fl_plugin_registry.h
+linux/flutter/ephemeral/flutter_linux/fl_standard_message_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_standard_method_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_string_codec.h
+linux/flutter/ephemeral/flutter_linux/fl_texture_gl.h
+linux/flutter/ephemeral/flutter_linux/fl_texture.h
+linux/flutter/ephemeral/flutter_linux/fl_texture_registrar.h
+linux/flutter/ephemeral/flutter_linux/flutter_linux.h
+linux/flutter/ephemeral/flutter_linux/fl_value.h
+linux/flutter/ephemeral/flutter_linux/fl_view.h
+linux/flutter/ephemeral/generated_config.cmake
+linux/flutter/ephemeral/icudtl.dat
+linux/flutter/ephemeral/libflutter_linux_gtk.so
+linux/flutter/generated_plugin_registrant.cc
+linux/flutter/generated_plugin_registrant.h
+linux/flutter/generated_plugins.cmake
+linux/.gitignore
+linux/runner/CMakeLists.txt
+linux/runner/com.blackhydra.black_hydra.capture.desktop
+linux/runner/com.blackhydra.black_hydra.desktop
+linux/runner/kwin_screenshot_helper.cc
+linux/runner/main.cc
+linux/runner/my_application.cc
+linux/runner/my_application.h
+--- windows ---
+windows/CMakeLists.txt
+windows/flutter/CMakeLists.txt
+windows/flutter/generated_plugin_registrant.cc
+windows/flutter/generated_plugin_registrant.h
+windows/flutter/generated_plugins.cmake
+windows/.gitignore
+windows/runner/CMakeLists.txt
+windows/runner/flutter_window.cpp
+windows/runner/flutter_window.h
+windows/runner/main.cpp
+windows/runner/resource.h
+windows/runner/resources/app_icon.ico
+windows/runner/runner.exe.manifest
+windows/runner/Runner.rc
+windows/runner/utils.cpp
+windows/runner/utils.h
+windows/runner/win32_window.cpp
+windows/runner/win32_window.h
+--- macos ---
+macos/Flutter/ephemeral/flutter_export_environment.sh
+macos/Flutter/ephemeral/Flutter-Generated.xcconfig
+macos/Flutter/ephemeral/flutter_native_integration.env
+macos/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift
+macos/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Sources/FlutterGeneratedPluginSwiftPackage/FlutterGeneratedPluginSwiftPackage.swift
+macos/Flutter/ephemeral/.swift_pm.lock
+macos/Flutter/Flutter-Debug.xcconfig
+macos/Flutter/Flutter-Release.xcconfig
+macos/Flutter/GeneratedPluginRegistrant.swift
+macos/.gitignore
+macos/Runner/AppDelegate.swift
+macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png
+macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_128.png
+macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_16.png
+macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png
+macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_32.png
+macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_512.png
+macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png
+macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json
+macos/Runner/Base.lproj/MainMenu.xib
+macos/Runner/Configs/AppInfo.xcconfig
+macos/Runner/Configs/Debug.xcconfig
+macos/Runner/Configs/Release.xcconfig
+macos/Runner/Configs/Warnings.xcconfig
+macos/Runner/DebugProfile.entitlements
+macos/Runner/Info.plist
+macos/Runner/MainFlutterWindow.swift
+macos/Runner/Release.entitlements
+macos/RunnerTests/RunnerTests.swift
+macos/Runner.xcodeproj/project.pbxproj
+macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme
+macos/Runner.xcworkspace/contents.xcworkspacedata
+macos/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+--- platform_templates ---
+platform_templates/android/app/src/debug/AndroidManifest.xml
+platform_templates/android/app/src/main/AndroidManifest.xml
+platform_templates/android/app/src/main/kotlin/com/blackhydra/black_hydra/HydraAccessibilityService.kt
+platform_templates/android/app/src/main/kotlin/com/blackhydra/black_hydra/MainActivity.kt
+platform_templates/android/app/src/main/kotlin/com/blackhydra/black_hydra/ScreenCaptureService.kt
+platform_templates/android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+platform_templates/android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+platform_templates/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+platform_templates/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+platform_templates/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+platform_templates/android/app/src/main/res/values/hydra_strings.xml
+platform_templates/android/app/src/main/res/xml/hydra_accessibility_service.xml
+platform_templates/ios/Runner/AppDelegate.swift
+platform_templates/ios/Runner/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+platform_templates/ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json
+platform_templates/ios/Runner/Info.plist.keys.md
+platform_templates/linux/black_hydra.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_128x128.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_16x16@2x.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_16x16.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_256x256@2x.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_256x256.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_32x32@2x.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_32x32.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_512x512@2x.png
+platform_templates/macos/Runner/Assets.xcassets/AppIcon.appiconset/icon_512x512.png
+platform_templates/macos/Runner/DebugProfile.entitlements
+platform_templates/macos/Runner/Release.entitlements
+platform_templates/windows_app_icon.ico
+--- scripts ---
+scripts/build-all-linux.sh
+scripts/build-all-windows.ps1
+scripts/build-android.ps1
+scripts/build-android.sh
+scripts/build-ios-unsigned.sh
+scripts/build-linux.sh
+scripts/build-macos.sh
+scripts/build-windows.ps1
+scripts/check.sh
+scripts/coverage-roadmap.sh
+scripts/install-linux-user.sh
+scripts/prepare-platforms-ios.sh
+scripts/prepare-platforms-macos.sh
+scripts/prepare-platforms.ps1
+scripts/prepare-platforms.sh
+scripts/test-full.sh
+--- tool ---
+tool/coverage_summary.py
+--- docs ---
+docs/ANDROID_GRADLE_RU.md
+docs/ARCHITECTURE_RU.md
+docs/BUILD_RU.md
+docs/HOST_MODE_RU.md
+docs/IOS_SUPPORT_RU.md
+docs/LARGE_FILE_TRANSFER_RU.md
+docs/MACOS_SUPPORT_RU.md
+docs/REFACTORING_REPORT_RU.md
+docs/RELEASE_1.2.0_RU.md
+docs/SECURITY_RU.md
+docs/SERVER_INTEGRATION_RU.md
+docs/TESTING_PLAN_RU.md
+
+
+========== FLUTTER TEST FILES ==========
+test/app_storage_test.dart
+test/connection_profile_test.dart
+test/connection_service_test.dart
+test/extended/app_storage_lifecycle_test.dart
+test/extended/connection_profile_contract_test.dart
+test/extended/host_platform_bridge_contract_test.dart
+test/extended/host_server_helpers_contract_test.dart
+test/extended/host_server_lifecycle_test.dart
+test/extended/host_server_protocol_security_test.dart
+test/extended/host_server_terminal_security_test.dart
+test/extended/host_server_transfer_edge_cases_test.dart
+test/extended/host_server_websocket_contract_test.dart
+test/extended/remote_client_contract_test.dart
+test/extended/remote_client_transfer_regression_test.dart
+test/extended/windows_native_input_contract_test.dart
+test/host_server_file_transfer_test.dart
+test/host_server_test.dart
+test/remote_control_client_file_transfer_test.dart
+test/widget/black_hydra_app_smoke_test.dart
+test/widget/keyboard_panel_widget_test.dart
+test/widget/pin_gate_widget_test.dart
+test/widget/profile_editor_widget_test.dart
+test/widget/remote_session_screens_widget_test.dart
+
+Test-file count: 23
+
+Test declarations (quick inventory):
+test/host_server_file_transfer_test.dart:16:  group('BLACK HYDRA resumable streaming file transfer', () {
+test/host_server_file_transfer_test.dart:78:    test('port zero binds an automatically assigned loopback port', () {
+test/host_server_file_transfer_test.dart:83:    test(
+test/host_server_file_transfer_test.dart:118:    test('uploads in chunks, reports exact durable offset, and atomically completes', () async {
+test/host_server_file_transfer_test.dart:184:    test('has no 50 MiB total-file ceiling', () async {
+test/host_server_file_transfer_test.dart:201:    test('keeps the exact partial file when the client socket drops mid-chunk', () async {
+test/host_server_file_transfer_test.dart:244:    test(
+test/host_server_file_transfer_test.dart:273:    test('explicit DELETE removes only the partial upload', () async {
+test/host_server_file_transfer_test.dart:304:    test(
+test/host_server_file_transfer_test.dart:341:    test('file listing hides partial and metadata files', () async {
+test/app_storage_test.dart:26:  test('saves and restores a connection profile', () async {
+test/app_storage_test.dart:42:  test('encrypts profile token and requires the master password', () async {
+test/app_storage_test.dart:59:  test('rejects a master password shorter than six characters', () async {
+test/connection_profile_test.dart:5:  group('ConnectionProfile', () {
+test/connection_profile_test.dart:6:    test('builds HTTPS Guacamole URL with custom port and path', () {
+test/connection_profile_test.dart:23:    test('forwards an explicitly supplied portal token as query value', () {
+test/connection_profile_test.dart:36:    test('rejects user information embedded into a server URL', () {
+test/connection_profile_test.dart:47:    test('serializes and restores profile fields', () {
+test/remote_control_client_file_transfer_test.dart:15:  group('BLACK HYDRA streaming client integration', () {
+test/remote_control_client_file_transfer_test.dart:48:    test('streams an upload from disk and downloads it with a resumable destination', () async {
+test/remote_control_client_file_transfer_test.dart:76:    test('resumes a local partial download with Range and finalizes an unknown-size complete part', () async {
+test/remote_control_client_file_transfer_test.dart:109:    test('rejects invalid names before opening a local destination', () async {
+test/host_server_test.dart:16:  group('HydraHostServer', () {
+test/host_server_test.dart:28:    test(
+test/host_server_test.dart:55:    test(
+test/host_server_test.dart:90:    test(
+test/host_server_test.dart:122:    test(
+test/extended/app_storage_lifecycle_test.dart:11:  group('AppStorage lifecycle, persistence and vault regressions', () {
+test/extended/app_storage_lifecycle_test.dart:37:    test(
+test/extended/app_storage_lifecycle_test.dart:50:    test('profiles getter is an immutable view', () async {
+test/extended/app_storage_lifecycle_test.dart:55:    test('profile token is encrypted and never written as plaintext', () async {
+test/extended/app_storage_lifecycle_test.dart:77:    test(
+test/extended/app_storage_lifecycle_test.dart:89:    test(
+test/extended/app_storage_lifecycle_test.dart:108:    test('deleting a profile also removes its saved token', () async {
+test/extended/app_storage_lifecycle_test.dart:125:    test('settings survive a new AppStorage instance', () async {
+test/extended/app_storage_lifecycle_test.dart:137:    test(
+test/extended/app_storage_lifecycle_test.dart:149:    test('wrong password never unlocks the vault', () async {
+test/extended/connection_profile_contract_test.dart:5:  group('ConnectionProfile contract and regression tests', () {
+test/extended/connection_profile_contract_test.dart:6:    test('trims whitespace around a plain host name', () {
+test/extended/connection_profile_contract_test.dart:18:    test('explicit URL scheme takes precedence over useHttps', () {
+test/extended/connection_profile_contract_test.dart:31:    test('adds a scheme when the user enters only a host', () {
+test/extended/connection_profile_contract_test.dart:51:    test('normalizes Guacamole path with and without slashes', () {
+test/extended/connection_profile_contract_test.dart:70:    test('does not forward a token unless explicitly enabled', () {
+test/extended/connection_profile_contract_test.dart:80:    test('forwards a trimmed token only when enabled', () {
+test/extended/connection_profile_contract_test.dart:95:    test('rejects user information embedded in the server URL', () {
+test/extended/connection_profile_contract_test.dart:106:    test('rejects a URL that has no valid authority', () {
+test/extended/connection_profile_contract_test.dart:116:    test('fills legacy JSON defaults without losing supplied fields', () {
+test/extended/connection_profile_contract_test.dart:129:    test('copyWith preserves id and unchanged values', () {
+test/extended/host_server_lifecycle_test.dart:15:  group('HydraHostServer lifecycle and HTTP authorization', () {
+test/extended/host_server_lifecycle_test.dart:61:    test(
+test/extended/host_server_lifecycle_test.dart:73:    test('rejects invalid ports and leaves the server stopped', () async {
+test/extended/host_server_lifecycle_test.dart:87:    test('rejects a second start while already running', () async {
+test/extended/host_server_lifecycle_test.dart:99:    test('accepts Bearer, custom header and query token; rejects an incorrect token', () async {
+test/extended/host_server_lifecycle_test.dart:121:    test('serves consecutive authenticated keep-alive requests', () async {
+test/extended/host_server_lifecycle_test.dart:136:    test(
+test/extended/host_server_lifecycle_test.dart:159:    test('authenticated unknown route returns 404', () async {
+test/extended/host_server_lifecycle_test.dart:169:    test(
+test/extended/host_server_lifecycle_test.dart:189:    test(
+test/extended/host_server_transfer_edge_cases_test.dart:15:  group('BLACK HYDRA file-transfer API edge cases', () {
+test/extended/host_server_transfer_edge_cases_test.dart:91:    test(
+test/extended/host_server_transfer_edge_cases_test.dart:118:    test(
+test/extended/host_server_transfer_edge_cases_test.dart:134:    test('malformed and out-of-range download ranges return 416', () async {
+test/extended/host_server_transfer_edge_cases_test.dart:157:    test('DELETE upload endpoint also requires authentication', () async {
+test/extended/host_server_transfer_edge_cases_test.dart:169:    test('status endpoint rejects a negative total byte count', () async {
+test/extended/host_server_transfer_edge_cases_test.dart:182:    test('upload endpoint rejects an invalid upload identity', () async {
+test/extended/host_server_transfer_edge_cases_test.dart:199:    test(
+test/extended/host_server_transfer_edge_cases_test.dart:231:    test('changing declared total during resume is rejected', () async {
+test/extended/host_server_websocket_contract_test.dart:17:  group('HydraHostServer WebSocket protocol and command validation', () {
+test/extended/host_server_websocket_contract_test.dart:55:    test('ping receives a correlated pong reply', () async {
+test/extended/host_server_websocket_contract_test.dart:68:    test(
+test/extended/host_server_websocket_contract_test.dart:84:    test('keyboard input whitelist rejects an arbitrary key name', () async {
+test/extended/host_server_websocket_contract_test.dart:99:    test('mouse command rejects an unsupported button', () async {
+test/extended/host_server_websocket_contract_test.dart:113:    test('global action allow-list rejects arbitrary system actions', () async {
+test/extended/host_server_websocket_contract_test.dart:127:    test('desktop host explicitly refuses Android touch injection', () async {
+test/extended/remote_client_contract_test.dart:7:  group('HydraRemoteClient public contract', () {
+test/extended/remote_client_contract_test.dart:8:    test('transfer fraction is zero for unknown or zero total size', () {
+test/extended/remote_client_contract_test.dart:29:    test('transfer fraction is accurate and clamped to the valid range', () {
+test/extended/remote_client_contract_test.dart:50:    test(
+test/extended/remote_client_contract_test.dart:61:    test(
+test/extended/remote_client_contract_test.dart:73:    test('connect rejects a token shorter than 32 characters', () async {
+test/extended/remote_client_contract_test.dart:85:    test('file transfer methods reject use before connect', () async {
+test/extended/remote_client_contract_test.dart:108:    test('disposed client cannot be reconnected', () async {
+test/extended/remote_client_contract_test.dart:118:    test('cancellation exception has a user-readable message', () {
+test/extended/remote_client_transfer_regression_test.dart:16:  group('BLACK HYDRA client/server transfer regressions', () {
+test/extended/remote_client_transfer_regression_test.dart:53:    test(
+test/extended/remote_client_transfer_regression_test.dart:81:    test(
+test/extended/remote_client_transfer_regression_test.dart:114:    test('does not overwrite an existing local download destination', () async {
+test/extended/remote_client_transfer_regression_test.dart:130:    test('rejects unsafe upload names before contacting the host', () async {
+test/extended/host_platform_bridge_contract_test.dart:26:  group('platform gates', () {
+test/extended/host_platform_bridge_contract_test.dart:27:    test('Android exposes host bridge and native picker capabilities', () {
+test/extended/host_platform_bridge_contract_test.dart:34:    test('iOS exposes only the shared keep-screen-on and file-picker APIs', () {
+test/extended/host_platform_bridge_contract_test.dart:43:    test('Linux disables Android and iOS-only bridge operations', () {
+test/extended/host_platform_bridge_contract_test.dart:53:  group('iOS compatibility check', () {
+test/extended/host_platform_bridge_contract_test.dart:54:    test(
+test/extended/host_platform_bridge_contract_test.dart:72:    test('iOS returns native jailbreak status and signals', () async {
+test/extended/host_platform_bridge_contract_test.dart:87:    test(
+test/extended/host_platform_bridge_contract_test.dart:105:  group('Android telemetry', () {
+test/extended/host_platform_bridge_contract_test.dart:106:    test(
+test/extended/host_platform_bridge_contract_test.dart:121:    test('returns native telemetry when available', () async {
+test/extended/host_platform_bridge_contract_test.dart:133:    test('platform and missing-plugin errors return an empty map', () async {
+test/extended/host_platform_bridge_contract_test.dart:142:  group('keep screen on', () {
+test/extended/host_platform_bridge_contract_test.dart:143:    test('unsupported platform is a no-op', () async {
+test/extended/host_platform_bridge_contract_test.dart:155:    test('Android sends the enabled flag', () async {
+test/extended/host_platform_bridge_contract_test.dart:167:    test('native errors do not break session shutdown', () async {
+test/extended/host_platform_bridge_contract_test.dart:176:  group('accessibility', () {
+test/extended/host_platform_bridge_contract_test.dart:177:    test('unsupported platform reports disabled', () async {
+test/extended/host_platform_bridge_contract_test.dart:189:    test('Android returns the native accessibility state', () async {
+test/extended/host_platform_bridge_contract_test.dart:198:    test('native accessibility errors safely report disabled', () async {
+test/extended/host_platform_bridge_contract_test.dart:206:    test('opening accessibility settings is rejected off Android', () async {
+test/extended/host_platform_bridge_contract_test.dart:214:    test(
+test/extended/host_platform_bridge_contract_test.dart:229:  group('screen capture controls', () {
+test/extended/host_platform_bridge_contract_test.dart:230:    test('unsupported platform refuses capture and stop is a no-op', () async {
+test/extended/host_platform_bridge_contract_test.dart:243:    test('Android returns the system-consent result', () async {
+test/extended/host_platform_bridge_contract_test.dart:255:    test('Android stops MediaProjection through the native channel', () async {
+test/extended/host_platform_bridge_contract_test.dart:267:  group('remote input controls', () {
+test/extended/host_platform_bridge_contract_test.dart:268:    test('unsupported platform refuses gestures and global actions', () async {
+test/extended/host_platform_bridge_contract_test.dart:285:    test('Android forwards normalized gesture parameters unchanged', () async {
+test/extended/host_platform_bridge_contract_test.dart:317:    test(
+test/extended/host_platform_bridge_contract_test.dart:338:  group('native file picker', () {
+test/extended/host_platform_bridge_contract_test.dart:339:    test('unsupported platform and user cancellation return null', () async {
+test/extended/host_platform_bridge_contract_test.dart:355:    test('valid staged file is converted into HydraPickedFile', () async {
+test/extended/host_platform_bridge_contract_test.dart:372:    test('empty path and negative size are rejected', () async {
+test/extended/host_platform_bridge_contract_test.dart:398:    test('temporary staging cleanup is safe when plugin is absent', () async {
+test/extended/host_platform_bridge_contract_test.dart:417:  group('downloads directory', () {
+test/extended/host_platform_bridge_contract_test.dart:418:    test('unsupported platform throws UnsupportedError', () async {
+test/extended/host_platform_bridge_contract_test.dart:426:    test('Android returns a valid native path', () async {
+test/extended/host_platform_bridge_contract_test.dart:438:    test('null and empty native paths are rejected', () async {
+test/extended/host_server_protocol_security_test.dart:93:  group('HydraHostServer protocol security and lifecycle', () {
+test/extended/host_server_protocol_security_test.dart:137:    test(
+test/extended/host_server_protocol_security_test.dart:154:    test('binary WebSocket messages are rejected safely', () async {
+test/extended/host_server_protocol_security_test.dart:163:    test('WebSocket messages larger than one MiB are rejected', () async {
+test/extended/host_server_protocol_security_test.dart:177:    test(
+test/extended/host_server_protocol_security_test.dart:195:    test('clipboard content above 500000 characters is rejected', () async {
+test/extended/host_server_protocol_security_test.dart:210:    test('absolute mouse movement without coordinates is rejected', () async {
+test/extended/host_server_protocol_security_test.dart:225:    test(
+test/extended/host_server_protocol_security_test.dart:244:    test(
+test/extended/host_server_protocol_security_test.dart:272:    test(
+test/extended/host_server_terminal_security_test.dart:132:  group('HydraHostServer remote terminal security and process lifecycle', () {
+test/extended/host_server_terminal_security_test.dart:182:    test('password length 257 is rejected and the exact 256-character boundary is accepted', () async {
+test/extended/host_server_terminal_security_test.dart:200:    test('five incorrect passwords activate cooldown and reject the correct password', () async {
+test/extended/host_server_terminal_security_test.dart:229:    test(
+test/extended/host_server_terminal_security_test.dart:262:    test('a command containing exactly 2048 characters is accepted', () async {
+test/extended/host_server_terminal_security_test.dart:283:    test(
+test/extended/host_server_terminal_security_test.dart:312:    test('process output above 256 KiB is stopped and reported', () async {
+test/extended/host_server_terminal_security_test.dart:344:    test('disabling remote terminal terminates its active process', () async {
+test/extended/host_server_terminal_security_test.dart:379:    test(
+test/extended/host_server_terminal_security_test.dart:412:    test('stopping the host terminates its active terminal process and revokes its token', () async {
+test/extended/host_server_helpers_contract_test.dart:79:  group('HostServer image dimension parser', () {
+test/extended/host_server_helpers_contract_test.dart:80:    test('reads PNG IHDR width and height', () {
+test/extended/host_server_helpers_contract_test.dart:84:    test('rejects truncated PNG and invalid PNG signature', () {
+test/extended/host_server_helpers_contract_test.dart:92:    test('rejects invalid IHDR chunk and zero PNG dimensions', () {
+test/extended/host_server_helpers_contract_test.dart:103:    test('recognizes all supported JPEG SOF markers', () {
+test/extended/host_server_helpers_contract_test.dart:128:    test('skips APP segments and repeated JPEG marker prefix bytes', () {
+test/extended/host_server_helpers_contract_test.dart:148:    test('skips a non-marker byte before a JPEG marker', () {
+test/extended/host_server_helpers_contract_test.dart:159:    test('stops at EOI and SOS when no frame header was found', () {
+test/extended/host_server_helpers_contract_test.dart:173:    test('rejects malformed and truncated JPEG segments safely', () {
+test/extended/host_server_helpers_contract_test.dart:198:    test('rejects JPEG SOF segments shorter than their mandatory header', () {
+test/extended/host_server_helpers_contract_test.dart:217:    test('rejects zero-sized JPEG frames and unsupported data', () {
+test/extended/host_server_helpers_contract_test.dart:224:  group('AppleScript text expression', () {
+test/extended/host_server_helpers_contract_test.dart:225:    test('represents empty text as an empty string', () {
+test/extended/host_server_helpers_contract_test.dart:229:    test('escapes quotes and backslashes', () {
+test/extended/host_server_helpers_contract_test.dart:236:    test('preserves Unicode characters and emoji', () {
+test/extended/host_server_helpers_contract_test.dart:240:    test('normalizes CRLF and CR to AppleScript return', () {
+test/extended/host_server_helpers_contract_test.dart:247:    test('converts tabs and consecutive newlines', () {
+test/extended/host_server_helpers_contract_test.dart:255:  group('HostServer screen capture disable path', () {
+test/extended/host_server_helpers_contract_test.dart:273:    test('requires the host to be running', () async {
+test/extended/host_server_helpers_contract_test.dart:277:    test(
+test/extended/windows_native_input_contract_test.dart:45:  group('Windows native mouse input', () {
+test/extended/windows_native_input_contract_test.dart:46:    test('sends relative movement and preserves signed coordinates', () {
+test/extended/windows_native_input_contract_test.dart:54:    test('sets absolute cursor coordinates', () {
+test/extended/windows_native_input_contract_test.dart:62:    test('reports SetCursorPos failure', () {
+test/extended/windows_native_input_contract_test.dart:75:    test('sends press and release for all three mouse buttons', () {
+test/extended/windows_native_input_contract_test.dart:90:    test('rejects unknown mouse buttons without dispatching events', () {
+test/extended/windows_native_input_contract_test.dart:99:    test('clamps positive and negative scroll values', () {
+test/extended/windows_native_input_contract_test.dart:110:  group('Windows native keyboard input', () {
+test/extended/windows_native_input_contract_test.dart:111:    test('handles normal, extended and forced-extended keys', () {
+test/extended/windows_native_input_contract_test.dart:127:    test('presses combo in order and releases keys in reverse order', () {
+test/extended/windows_native_input_contract_test.dart:139:  test('sends the correct monitor power-off message', () {
+test/extended/windows_native_input_contract_test.dart:148:    test('does not attempt to load user32.dll on non-Windows', () {
+test/extended/windows_native_input_contract_test.dart:159:    test('resolves user32.dll exports without dispatching input', () {
+test/widget/black_hydra_app_smoke_test.dart:13:  testWidgets(
+test/widget/keyboard_panel_widget_test.dart:6:  group('KeyboardPanel widget interactions', () {
+test/widget/keyboard_panel_widget_test.dart:7:    testWidgets('renders remote special keys and active modifier state', (
+test/widget/keyboard_panel_widget_test.dart:32:    testWidgets('function-key toggle reveals F1 through F12', (tester) async {
+test/widget/keyboard_panel_widget_test.dart:59:    testWidgets('tapping a virtual key calls onKey with the exact key model', (
+test/widget/keyboard_panel_widget_test.dart:87:    testWidgets(
+test/widget/keyboard_panel_widget_test.dart:116:    testWidgets('empty text is not sent and close callback is invoked', (
+test/widget/pin_gate_widget_test.dart:11:  group('PinGateScreen widget and unlock behavior', () {
+test/widget/pin_gate_widget_test.dart:22:    testWidgets(
+test/widget/pin_gate_widget_test.dart:50:    testWidgets('matching setup passwords create and unlock the vault', (
+test/widget/pin_gate_widget_test.dart:71:    testWidgets('wrong password does not unlock an existing vault', (
+test/widget/profile_editor_widget_test.dart:37:  group('ProfileEditorDialog widget behavior', () {
+test/widget/profile_editor_widget_test.dart:38:    testWidgets(
+test/widget/profile_editor_widget_test.dart:86:    testWidgets(
+test/widget/profile_editor_widget_test.dart:104:    testWidgets('rejects credentials embedded in the server URL', (
+test/widget/profile_editor_widget_test.dart:122:    testWidgets(
+test/widget/profile_editor_widget_test.dart:145:    testWidgets('cancel returns no profile result', (tester) async {
+test/widget/remote_session_screens_widget_test.dart:71:  group('SessionScreen desktop fallback', () {
+test/widget/remote_session_screens_widget_test.dart:72:    testWidgets('shows the Guacamole address and external-browser action', (
+test/widget/remote_session_screens_widget_test.dart:87:    testWidgets('renders the explicitly enabled portal token in the URL', (
+test/widget/remote_session_screens_widget_test.dart:109:  group('GameScreen validation and quality selection', () {
+test/widget/remote_session_screens_widget_test.dart:110:    testWidgets('Moonlight refuses to launch when host is empty', (
+test/widget/remote_session_screens_widget_test.dart:123:    testWidgets('Sunshine panel requires a host address', (tester) async {
+test/widget/remote_session_screens_widget_test.dart:134:    testWidgets('Sunshine panel rejects an invalid host authority', (
+test/widget/remote_session_screens_widget_test.dart:151:    testWidgets('Sunshine panel validates port bounds before launching', (
+test/widget/remote_session_screens_widget_test.dart:169:    testWidgets('quality selection updates the manual bitrate hint', (
+test/widget/remote_session_screens_widget_test.dart:199:  group('MirrorScreen command configuration', () {
+test/widget/remote_session_screens_widget_test.dart:200:    testWidgets('shows the default USB scrcpy command', (tester) async {
+test/widget/remote_session_screens_widget_test.dart:210:    testWidgets('IP address is added to the displayed command', (tester) async {
+test/widget/remote_session_screens_widget_test.dart:223:    testWidgets('FPS selection updates the command and visible setting', (
+test/connection_service_test.dart:10:  test('reports an open TCP port and elapsed time', () async {
+test/connection_service_test.dart:29:  test('reports a refused TCP connection', () async {
+test/connection_service_test.dart:48:  test(
+
+
+========== PLATFORM AND BUILD CONFIG ==========
+--- pubspec.yaml ---
+name: black_hydra
+description: BLACK HYDRA — cross-platform remote access launcher for Apache Guacamole, Moonlight and scrcpy.
+version: 1.2.3+14
+publish_to: none
+
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cryptography: ^2.9.0
+  webview_flutter: ^4.14.1
+  path_provider: ^2.1.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/black_hydra_logo.png
+    - assets/brand/black_hydra_icon.png
+--- pubspec.lock ---
+# Generated by pub
+# See https://dart.dev/tools/pub/glossary#lockfile
+packages:
+  args:
+    dependency: transitive
+    description:
+      name: args
+      sha256: d0481093c50b1da8910eb0bb301626d4d8eb7284aa739614d2b394ee09e3ea04
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.7.0"
+  async:
+    dependency: transitive
+    description:
+      name: async
+      sha256: e2eb0491ba5ddb6177742d2da23904574082139b07c1e33b8503b9f46f3e1a37
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.13.1"
+  boolean_selector:
+    dependency: transitive
+    description:
+      name: boolean_selector
+      sha256: "8aab1771e1243a5063b8b0ff68042d67334e3feab9e95b9490f9a6ebf73b42ea"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.2"
+  characters:
+    dependency: transitive
+    description:
+      name: characters
+      sha256: faf38497bda5ead2a8c7615f4f7939df04333478bf32e4173fcb06d428b5716b
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.4.1"
+  clock:
+    dependency: transitive
+    description:
+      name: clock
+      sha256: e51d50bca3217c9a9fa2b41a30e4a38971133f5f9ec7a3d57bae095007f1d28e
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.3"
+  code_assets:
+    dependency: transitive
+    description:
+      name: code_assets
+      sha256: "1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.0"
+  collection:
+    dependency: transitive
+    description:
+      name: collection
+      sha256: "2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.19.1"
+  crypto:
+    dependency: transitive
+    description:
+      name: crypto
+      sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.8"
+  cryptography:
+    dependency: "direct main"
+    description:
+      name: cryptography
+      sha256: "3eda3029d34ec9095a27a198ac9785630fe525c0eb6a49f3d575272f8e792ef0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.9.0"
+  fake_async:
+    dependency: transitive
+    description:
+      name: fake_async
+      sha256: "5368f224a74523e8d2e7399ea1638b37aecfca824a3cc4dfdf77bf1fa905ac44"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.3.3"
+  ffi:
+    dependency: transitive
+    description:
+      name: ffi
+      sha256: "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.0"
+  flutter:
+    dependency: "direct main"
+    description: flutter
+    source: sdk
+    version: "0.0.0"
+  flutter_lints:
+    dependency: "direct dev"
+    description:
+      name: flutter_lints
+      sha256: "3105dc8492f6183fb076ccf1f351ac3d60564bff92e20bfc4af9cc1651f4e7e1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.0.0"
+  flutter_test:
+    dependency: "direct dev"
+    description: flutter
+    source: sdk
+    version: "0.0.0"
+  hooks:
+    dependency: transitive
+    description:
+      name: hooks
+      sha256: eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.0"
+  jni:
+    dependency: transitive
+    description:
+      name: jni
+      sha256: "19764f78f6b9e0d40f6395b04649d1046eb57f5ccf05afce50cc63e5a82777b0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.1"
+  jni_flutter:
+    dependency: transitive
+    description:
+      name: jni_flutter
+      sha256: "586594ad345b403bda8a794b0b8a9e34298238b86c2a7d7f15160b092fe9ef3d"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.0"
+  jni_util:
+    dependency: transitive
+    description:
+      name: jni_util
+      sha256: "1ba86da04a5f2bf18fde2edb235587e70c5b0fc5bd4ba955f46b00942c3fc35f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
+  leak_tracker:
+    dependency: transitive
+    description:
+      name: leak_tracker
+      sha256: "33e2e26bdd85a0112ec15400c8cbffea70d0f9c3407491f672a2fad47915e2de"
+      url: "https://pub.dev"
+    source: hosted
+    version: "11.0.2"
+  leak_tracker_flutter_testing:
+    dependency: transitive
+    description:
+      name: leak_tracker_flutter_testing
+      sha256: "1dbc140bb5a23c75ea9c4811222756104fbcd1a27173f0c34ca01e16bea473c1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.10"
+  leak_tracker_testing:
+    dependency: transitive
+    description:
+      name: leak_tracker_testing
+      sha256: "8d5a2d49f4a66b49744b23b018848400d23e54caf9463f4eb20df3eb8acb2eb1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.2"
+  lints:
+    dependency: transitive
+    description:
+      name: lints
+      sha256: "12f842a479589fea194fe5c5a3095abc7be0c1f2ddfa9a0e76aed1dbd26a87df"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.1.0"
+  listen:
+    dependency: transitive
+    description:
+      name: listen
+      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.1"
+  logging:
+    dependency: transitive
+    description:
+      name: logging
+      sha256: c8245ada5f1717ed44271ed1c26b8ce85ca3228fd2ffdb75468ab01979309d61
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.3.0"
+  matcher:
+    dependency: transitive
+    description:
+      name: matcher
+      sha256: "31bd099b47c10cd1aeb55146a2d46ce0277630ecef3f7dae54ad7873f36696cd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.12.20"
+  material_color_utilities:
+    dependency: transitive
+    description:
+      name: material_color_utilities
+      sha256: "9c337007e82b1889149c82ed242ed1cb24a66044e30979c44912381e9be4c48b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.13.0"
+  meta:
+    dependency: transitive
+    description:
+      name: meta
+      sha256: "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.19.0"
+  objective_c:
+    dependency: transitive
+    description:
+      name: objective_c
+      sha256: c965d264fd4b0b4dd402dce9d049b70656bf98d3ca108b9bc55d2544ceadbe5e
+      url: "https://pub.dev"
+    source: hosted
+    version: "9.6.4"
+  package_config:
+    dependency: transitive
+    description:
+      name: package_config
+      sha256: ffcf4cf3d6c0b74ac43708d9f56625506e8a68aa935abe9d267a7330f320eb5d
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.0"
+  path:
+    dependency: transitive
+    description:
+      name: path
+      sha256: "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.9.1"
+  path_provider:
+    dependency: "direct main"
+    description:
+--- analysis_options.yaml ---
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    avoid_print: warning
+  exclude:
+    - build/**
+    - android/**
+    - windows/**
+    - macos/**
+    - linux/**
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    prefer_final_locals: true
+    use_build_context_synchronously: false
+--- android/app/build.gradle.kts ---
+plugins {
+    id("com.android.application")
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
+android {
+    namespace = "com.blackhydra.black_hydra"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        applicationId = "com.blackhydra.black_hydra"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = 24
+        targetSdk = 35
+        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
+        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
+        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
+        // flag during build.
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            // Signing with the debug keys for now, so `flutter run --release` works.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+flutter {
+    source = "../.."
+}
+--- android/build.gradle.kts ---
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+val newBuildDir: Directory =
+    rootProject.layout.buildDirectory
+        .dir("../../build")
+        .get()
+rootProject.layout.buildDirectory.value(newBuildDir)
+
+subprojects {
+    val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
+    project.layout.buildDirectory.value(newSubprojectBuildDir)
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register<Delete>("clean") {
+    delete(rootProject.layout.buildDirectory)
+}
+--- android/settings.gradle.kts ---
+pluginManagement {
+    val flutterSdkPath =
+        run {
+            val properties = java.util.Properties()
+            file("local.properties").inputStream().use { properties.load(it) }
+            val flutterSdkPath = properties.getProperty("flutter.sdk")
+            require(flutterSdkPath != null) { "flutter.sdk not set in local.properties" }
+            flutterSdkPath
+        }
+
+    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id("dev.flutter.flutter-plugin-loader") version "1.0.0"
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
+}
+
+include(":app")
+--- android/gradle.properties ---
+org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=4G -XX:ReservedCodeCacheSize=512m -XX:+HeapDumpOnOutOfMemoryError
+android.useAndroidX=true
+# This newDsl flag was added by the Flutter template
+android.newDsl=false
+# This builtInKotlin flag was added by the Flutter template
+android.builtInKotlin=false
+--- linux/CMakeLists.txt ---
+# Project-level configuration.
+cmake_minimum_required(VERSION 3.13)
+project(runner LANGUAGES CXX)
+
+# The name of the executable created for the application. Change this to change
+# the on-disk name of your application.
+set(BINARY_NAME "black_hydra")
+# The unique GTK application identifier for this application. See:
+# https://wiki.gnome.org/HowDoI/ChooseApplicationID
+set(APPLICATION_ID "com.blackhydra.black_hydra")
+
+# Explicitly opt in to modern CMake behaviors to avoid warnings with recent
+# versions of CMake.
+cmake_policy(SET CMP0063 NEW)
+
+# Load bundled libraries from the lib/ directory relative to the binary.
+set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
+
+# Root filesystem for cross-building.
+if(FLUTTER_TARGET_PLATFORM_SYSROOT)
+  set(CMAKE_SYSROOT ${FLUTTER_TARGET_PLATFORM_SYSROOT})
+  set(CMAKE_FIND_ROOT_PATH ${CMAKE_SYSROOT})
+  set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+  set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+  set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+  set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+endif()
+
+# Define build configuration options.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE "Debug" CACHE
+    STRING "Flutter build mode" FORCE)
+  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
+    "Debug" "Profile" "Release")
+endif()
+
+# Compilation settings that should be applied to most targets.
+#
+# Be cautious about adding new options here, as plugins use this function by
+# default. In most cases, you should add new options to specific targets instead
+# of modifying this function.
+function(APPLY_STANDARD_SETTINGS TARGET)
+  target_compile_features(${TARGET} PUBLIC cxx_std_14)
+  target_compile_options(${TARGET} PRIVATE -Wall -Werror)
+  target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
+  target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
+endfunction()
+
+# Flutter library and tool build rules.
+set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
+add_subdirectory(${FLUTTER_MANAGED_DIR})
+
+# System-level dependencies.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
+pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
+
+# Application build; see runner/CMakeLists.txt.
+add_subdirectory("runner")
+
+# Run the Flutter tool portions of the build. This must not be removed.
+add_dependencies(${BINARY_NAME} flutter_assemble)
+
+# Only the install-generated bundle's copy of the executable will launch
+# correctly, since the resources must in the right relative locations. To avoid
+# people trying to run the unbundled copy, put it in a subdirectory instead of
+# the default top-level location.
+set_target_properties(${BINARY_NAME}
+  PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/intermediates_do_not_run"
+)
+
+
+# Generated plugin build rules, which manage building the plugins and adding
+# them to the application.
+include(flutter/generated_plugins.cmake)
+
+
+# === Installation ===
+# By default, "installing" just makes a relocatable bundle in the build
+# directory.
+set(BUILD_BUNDLE_DIR "${PROJECT_BINARY_DIR}/bundle")
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
+endif()
+
+# Start with a clean build bundle directory every time.
+install(CODE "
+  file(REMOVE_RECURSE \"${BUILD_BUNDLE_DIR}/\")
+  " COMPONENT Runtime)
+
+set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
+set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
+
+install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+
+install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
+  COMPONENT Runtime)
+
+install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
+foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
+  install(FILES "${bundled_library}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endforeach(bundled_library)
+
+# Copy the native assets provided by the hook/build.dart from all packages.
+set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
+install(DIRECTORY "${NATIVE_ASSETS_DIR}"
+   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+   COMPONENT Runtime)
+
+# Fully re-copy the assets directory on each build to avoid having stale files
+# from a previous install.
+set(FLUTTER_ASSET_DIR_NAME "flutter_assets")
+install(CODE "
+  file(REMOVE_RECURSE \"${INSTALL_BUNDLE_DATA_DIR}/${FLUTTER_ASSET_DIR_NAME}\")
+  " COMPONENT Runtime)
+install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
+
+# Install the AOT library on non-Debug builds only.
+if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
+  install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+--- windows/CMakeLists.txt ---
+# Project-level configuration.
+cmake_minimum_required(VERSION 3.14)
+project(black_hydra LANGUAGES CXX)
+
+# The name of the executable created for the application. Change this to change
+# the on-disk name of your application.
+set(BINARY_NAME "black_hydra")
+
+# Explicitly opt in to modern CMake behaviors to avoid warnings with recent
+# versions of CMake.
+cmake_policy(VERSION 3.14...3.25)
+
+# Define build configuration option.
+get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(IS_MULTICONFIG)
+  set(CMAKE_CONFIGURATION_TYPES "Debug;Profile;Release"
+    CACHE STRING "" FORCE)
+else()
+  if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE "Debug" CACHE
+      STRING "Flutter build mode" FORCE)
+    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
+      "Debug" "Profile" "Release")
+  endif()
+endif()
+# Define settings for the Profile build mode.
+set(CMAKE_EXE_LINKER_FLAGS_PROFILE "${CMAKE_EXE_LINKER_FLAGS_RELEASE}")
+set(CMAKE_SHARED_LINKER_FLAGS_PROFILE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE}")
+set(CMAKE_C_FLAGS_PROFILE "${CMAKE_C_FLAGS_RELEASE}")
+set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
+
+# Use Unicode for all projects.
+add_definitions(-DUNICODE -D_UNICODE)
+
+# Compilation settings that should be applied to most targets.
+#
+# Be cautious about adding new options here, as plugins use this function by
+# default. In most cases, you should add new options to specific targets instead
+# of modifying this function.
+function(APPLY_STANDARD_SETTINGS TARGET)
+  target_compile_features(${TARGET} PUBLIC cxx_std_17)
+  target_compile_options(${TARGET} PRIVATE /W4 /WX /wd4100)
+  target_compile_options(${TARGET} PRIVATE /EHsc)
+  target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
+  target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
+endfunction()
+
+# Flutter library and tool build rules.
+set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
+add_subdirectory(${FLUTTER_MANAGED_DIR})
+
+# Application build; see runner/CMakeLists.txt.
+add_subdirectory("runner")
+
+
+# Generated plugin build rules, which manage building the plugins and adding
+# them to the application.
+include(flutter/generated_plugins.cmake)
+
+
+# === Installation ===
+# Support files are copied into place next to the executable, so that it can
+# run in place. This is done instead of making a separate bundle (as on Linux)
+# so that building and running from within Visual Studio will work.
+set(BUILD_BUNDLE_DIR "$<TARGET_FILE_DIR:${BINARY_NAME}>")
+# Make the "install" step default, as it's required to run.
+set(CMAKE_VS_INCLUDE_INSTALL_TO_DEFAULT_BUILD 1)
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
+endif()
+
+set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
+set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
+
+install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+
+install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
+  COMPONENT Runtime)
+
+install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
+if(PLUGIN_BUNDLED_LIBRARIES)
+  install(FILES "${PLUGIN_BUNDLED_LIBRARIES}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+
+# Copy the native assets provided by the hook/build.dart from all packages.
+set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
+install(DIRECTORY "${NATIVE_ASSETS_DIR}"
+   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+   COMPONENT Runtime)
+
+# Fully re-copy the assets directory on each build to avoid having stale files
+# from a previous install.
+set(FLUTTER_ASSET_DIR_NAME "flutter_assets")
+install(CODE "
+  file(REMOVE_RECURSE \"${INSTALL_BUNDLE_DATA_DIR}/${FLUTTER_ASSET_DIR_NAME}\")
+  " COMPONENT Runtime)
+install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
+
+# Install the AOT library on non-Debug builds only.
+install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
+  CONFIGURATIONS Profile;Release
+  COMPONENT Runtime)
+--- .gitignore ---
+.dart_tool/
+.packages
+.pub-cache/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+android/.gradle/
+android/local.properties
+windows/flutter/ephemeral/
+linux/flutter/ephemeral/
+*.iml
+.idea/
+.vscode/
+macos/Flutter/ephemeral/
+macos/Flutter/Generated.xcconfig
+macos/Flutter/flutter_export_environment.sh
+macos/Pods/
+macos/Runner.xcworkspace/xcuserdata/
+macos/.symlinks/
+
+
+========== CI WORKFLOWS ==========
+Каталог .github/workflows отсутствует.
+
+
+========== CURRENT COVERAGE FILES ==========
+coverage/lcov.info exists
+4807 coverage/lcov.info
+
+
+========== RECENT TEST RUN RESULTS ==========
+--- audit_reports/test_runs/20261202_170634/RESULT.txt ---
+BLACK HYDRA TEST RUN
+Date: 2026-12-02T17:06:56+03:00
+Project: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Workers: 1
+Flutter analyze: no errors/warnings (info-only is reported separately)
+Flutter tests: PASS
+Coverage file: coverage/lcov.info
+Detailed output: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_runs/20261202_170634
+--- audit_reports/test_runs/20261202_172803/RESULT.txt ---
+BLACK HYDRA TEST RUN
+Date: 2026-12-02T17:28:09+03:00
+Project: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Workers: 16
+Flutter analyze: no errors/warnings (info-only is reported separately)
+Flutter tests: PASS
+Coverage file: coverage/lcov.info
+Detailed output: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_runs/20261202_172803
+--- audit_reports/test_runs/20261202_173759/RESULT.txt ---
+BLACK HYDRA TEST RUN
+Date: 2026-12-02T17:38:19+03:00
+Project: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Workers: 16
+Flutter analyze: no errors/warnings (info-only is reported separately)
+Flutter tests: PASS
+Coverage file: coverage/lcov.info
+Detailed output: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_runs/20261202_173759
+--- audit_reports/test_runs/20261202_175942/RESULT.txt ---
+BLACK HYDRA TEST RUN
+Date: 2026-12-02T18:00:02+03:00
+Project: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Workers: 16
+Flutter analyze: no errors/warnings (info-only is reported separately)
+Flutter tests: PASS
+Coverage file: coverage/lcov.info
+Detailed output: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_runs/20261202_175942
+--- audit_reports/test_runs/20261202_180506/RESULT.txt ---
+BLACK HYDRA TEST RUN
+Date: 2026-12-02T18:05:26+03:00
+Project: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Workers: 16
+Flutter analyze: no errors/warnings (info-only is reported separately)
+Flutter tests: PASS
+Coverage file: coverage/lcov.info
+Detailed output: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_runs/20261202_180506
+--- audit_reports/test_runs/20261202_181014/RESULT.txt ---
+BLACK HYDRA TEST RUN
+Date: 2026-12-02T18:10:34+03:00
+Project: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Workers: 16
+Flutter analyze: no errors/warnings (info-only is reported separately)
+Flutter tests: PASS
+Coverage file: coverage/lcov.info
+Detailed output: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_runs/20261202_181014
+--- audit_reports/test_runs/20261202_181846/RESULT.txt ---
+BLACK HYDRA TEST RUN
+Date: 2026-12-02T18:19:06+03:00
+Project: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Workers: 16
+Flutter analyze: no errors/warnings (info-only is reported separately)
+Flutter tests: PASS
+Coverage file: coverage/lcov.info
+Detailed output: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_runs/20261202_181846

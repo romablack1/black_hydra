@@ -1,0 +1,49 @@
+BLACK HYDRA — MASTER TEST AUDIT
+Date: 2026-12-03T05:15:54+03:00
+Root: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD
+Branch: test/coverage-hardening-20261202
+HEAD: ee3aac8578d88eded5de8517c5374f72e2be8073
+OS: Linux 7.3.6-3-cachyos x86_64
+Flutter: Flutter 3.50.1 • channel stable • https://github.com/flutter/flutter.git
+Dart: Dart SDK version: 3.14.0 (stable) (Wed Nov 4 16:28:39 2026 -0800) on "linux_x64"
+Concurrency: 16
+
+Git status before run:
+ M MANIFEST_SHA256.txt
+ M coverage/lcov.info
+ M lib/screens/remote_tools_screen.dart
+ M lib/services/connection_service.dart
+ M lib/services/host_server.dart
+ M lib/services/remote_control_client.dart
+ M lib/services/windows_native_input.dart
+ M test/connection_service_test.dart
+ M test/extended/host_platform_bridge_contract_test.dart
+ M test/widget/remote_session_screens_widget_test.dart
+?? README_FIRST_RU.md
+?? audit_reports/coverage-summary.txt
+?? audit_reports/coverage_hardening_phase1/
+?? audit_reports/test_blueprint/
+?? audit_reports/test_fix_backups/
+?? audit_reports/test_master/
+?? audit_reports/test_runs/
+?? black_hydra_export_test_audit.sh
+?? docs/BLACK_HYDRA_TEST_AUDIT_RU.md
+?? lib/services/host_server_helpers.dart
+?? lib/services/remote_tools_storage.dart
+?? scripts/coverage-roadmap.sh
+?? scripts/test-audit-master.sh
+?? test/extended/connection_service_platform_contract_test.dart
+?? test/extended/home_screen_full_contract_test.dart
+?? test/extended/host_screen_widget_contract_test.dart
+?? test/extended/host_server_helpers_contract_test.dart
+?? test/extended/host_server_protocol_security_test.dart
+?? test/extended/host_server_storage_edge_contract_test.dart
+?? test/extended/host_server_terminal_security_test.dart
+?? test/extended/host_telemetry_linux_contract_test.dart
+?? test/extended/remote_control_client_network_integration_test.dart
+?? test/extended/remote_control_client_protocol_contract_test.dart
+?? test/extended/remote_tools_screen_client_contract_test.dart
+?? test/extended/remote_tools_screen_full_contract_test.dart
+?? test/extended/session_screen_webview_contract_test.dart
+?? test/extended/windows_native_input_contract_test.dart
+?? tool/coverage_audit.py

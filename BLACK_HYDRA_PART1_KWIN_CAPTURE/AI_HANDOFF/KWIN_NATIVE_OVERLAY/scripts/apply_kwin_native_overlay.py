@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""Apply the BLACK HYDRA KWin v6/PipeWire backend to flutter_webrtc 1.7.0."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import re
+import shutil
+import sys
+from pathlib import Path
+
+
+PLUGIN_VERSION = "1.7.0"
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def backup(path: Path, backup_root: Path, project_root: Path) -> None:
+    if path.exists():
+        relative = path.relative_to(project_root)
+        target = backup_root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+
+
+def replace_once(text: str, old: str, new: str, label: str) -> str:
+    count = text.count(old)
+    if count == 0:
+        raise RuntimeError(f"Не найден участок для изменения: {label}")
+    if count != 1:
+        raise RuntimeError(f"Участок не уникален ({count} совпадений): {label}")
+    return text.replace(old, new, 1)
+
+
+def is_already_patched(plugin: Path) -> bool:
+    screen = plugin / "common/cpp/src/flutter_screen_capture.cc"
+    if not screen.exists() or "BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1" not in screen.read_text(errors="replace"):
+        return False
+
+    checks = {
+        "linux/CMakeLists.txt": "BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1",
+        "linux/kwin_screencast_capture.cc": "KWinScreencastCapture::Start",
+        "linux/kwin_frame_converter.cc": "Convert32BitToI420",
+        "common/cpp/include/flutter_webrtc_base.h": "StopScreenCaptureForTrack",
+        "common/cpp/include/flutter_screen_capture.h": "bool kwin_starting_ = false;",
+        "common/cpp/include/flutter_webrtc.h": "StopScreenCaptureForTrack(const std::string& track_id) override",
+        "common/cpp/src/flutter_webrtc.cc": "FlutterWebRTC::StopScreenCaptureForTrack",
+        "common/cpp/src/flutter_media_stream.cc": "base_->StopScreenCaptureForTrack",
+        "linux/protocols/zkde-screencast-unstable-v1.xml": "object_serial_hi",
+    }
+    incomplete = []
+    for relative, marker in checks.items():
+        path = plugin / relative
+        if not path.is_file() or marker not in path.read_text(errors="replace"):
+            incomplete.append(relative)
+    if incomplete:
+        raise RuntimeError(
+            "Обнаружен частично применённый KWin overlay. Не продолжайте сборку; "
+            "восстановите резервную копию _kwin_native_backup_* либо повторите "
+            "применение после ручного восстановления. Отсутствуют: " + ", ".join(incomplete)
+        )
+    return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--project", type=Path, default=Path.cwd(),
+                        help="корень проекта BLACK HYDRA")
+    parser.add_argument("--plugin", type=Path, default=None,
+                        help="путь к локальной копии flutter_webrtc 1.7.0")
+    parser.add_argument("--overlay", type=Path, default=None,
+                        help="путь к папке KWIN_NATIVE_OVERLAY")
+    args = parser.parse_args()
+
+    project = args.project.expanduser().resolve()
+    plugin = (args.plugin.expanduser().resolve() if args.plugin else
+              (project / "third_party/flutter_webrtc_local").resolve())
+    overlay = (args.overlay.expanduser().resolve() if args.overlay else
+               (project / "AI_HANDOFF/KWIN_NATIVE_OVERLAY").resolve())
+
+    require((project / "pubspec.yaml").is_file(), f"Не найден pubspec.yaml: {project}")
+    require((plugin / "pubspec.yaml").is_file(), f"Не найден локальный плагин: {plugin}")
+    require((overlay / "linux/kwin_screencast_capture.cc").is_file(), "Не найден overlay KWin C++")
+    plugin_pubspec = (plugin / "pubspec.yaml").read_text(errors="replace")
+    require(re.search(r"(?m)^version:\s*1\.7\.0\s*$", plugin_pubspec) is not None,
+            "Патч предназначен только для flutter_webrtc 1.7.0")
+
+    required = [
+        plugin / "linux/CMakeLists.txt",
+        plugin / "common/cpp/include/flutter_webrtc_base.h",
+        plugin / "common/cpp/include/flutter_screen_capture.h",
+        plugin / "common/cpp/src/flutter_screen_capture.cc",
+        plugin / "common/cpp/src/flutter_media_stream.cc",
+        plugin / "common/cpp/include/flutter_webrtc.h",
+        plugin / "common/cpp/src/flutter_webrtc.cc",
+    ]
+    for path in required:
+        require(path.is_file(), f"Не найден файл flutter_webrtc 1.7.0: {path}")
+
+    if is_already_patched(plugin):
+        print("KWIN_NATIVE_OVERLAY_ALREADY_APPLIED")
+        return 0
+
+    stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_root = project / f"_kwin_native_backup_{stamp}"
+    backup_root.mkdir(parents=True, exist_ok=False)
+    for path in required:
+        backup(path, backup_root, project)
+
+    # Copy native implementation and the exact protocol XML used to generate
+    # the client bindings at build time.
+    for relative in [
+        "linux/kwin_screencast_capture.h",
+        "linux/kwin_screencast_capture.cc",
+        "linux/kwin_frame_converter.h",
+        "linux/kwin_frame_converter.cc",
+        "linux/protocols/zkde-screencast-unstable-v1.xml",
+    ]:
+        src = overlay / relative
+        dst = plugin / "linux" / relative.removeprefix("linux/")
+        require(src.is_file(), f"Нет файла overlay: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+    # CMake: enable native KWin only when both development APIs and scanner
+    # are installed. Otherwise preserve the existing generic Portal backend.
+    cmake_path = plugin / "linux/CMakeLists.txt"
+    cmake = cmake_path.read_text()
+    if "BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1" not in cmake:
+        marker = "# List of absolute paths for libraries that should be bundled with the plugin"
+        if marker not in cmake:
+            marker = "# List of absolute paths to libraries that should be bundled with the plugin"
+        block = r'''
+# BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1
+# Optional native KWin v6 -> PipeWire capturer. On other Linux desktops or
+# systems without the development headers, the existing Portal capturer stays
+# enabled and is used unchanged.
+find_program(BLACK_HYDRA_WAYLAND_SCANNER wayland-scanner)
+pkg_check_modules(BLACK_HYDRA_WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
+pkg_check_modules(BLACK_HYDRA_PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
+if(BLACK_HYDRA_WAYLAND_SCANNER AND TARGET PkgConfig::BLACK_HYDRA_WAYLAND_CLIENT AND TARGET PkgConfig::BLACK_HYDRA_PIPEWIRE)
+  set(BLACK_HYDRA_KWIN_PROTOCOL_XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/zkde-screencast-unstable-v1.xml")
+  set(BLACK_HYDRA_KWIN_PROTOCOL_H "${CMAKE_CURRENT_BINARY_DIR}/zkde-screencast-unstable-v1-client-protocol.h")
+  set(BLACK_HYDRA_KWIN_PROTOCOL_CPP "${CMAKE_CURRENT_BINARY_DIR}/zkde-screencast-unstable-v1-protocol.cpp")
+  add_custom_command(
+    OUTPUT "${BLACK_HYDRA_KWIN_PROTOCOL_H}" "${BLACK_HYDRA_KWIN_PROTOCOL_CPP}"
+    COMMAND "${BLACK_HYDRA_WAYLAND_SCANNER}" client-header "${BLACK_HYDRA_KWIN_PROTOCOL_XML}" "${BLACK_HYDRA_KWIN_PROTOCOL_H}"
+    COMMAND "${BLACK_HYDRA_WAYLAND_SCANNER}" private-code "${BLACK_HYDRA_KWIN_PROTOCOL_XML}" "${BLACK_HYDRA_KWIN_PROTOCOL_CPP}"
+    DEPENDS "${BLACK_HYDRA_KWIN_PROTOCOL_XML}"
+    VERBATIM)
+  target_sources(${PLUGIN_NAME} PRIVATE
+    "kwin_screencast_capture.cc"
+    "kwin_frame_converter.cc"
+    "${BLACK_HYDRA_KWIN_PROTOCOL_CPP}")
+  target_include_directories(${PLUGIN_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(${PLUGIN_NAME} PRIVATE
+    PkgConfig::BLACK_HYDRA_WAYLAND_CLIENT
+    PkgConfig::BLACK_HYDRA_PIPEWIRE)
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE BLACK_HYDRA_HAVE_KWIN=1)
+  message(STATUS "BLACK HYDRA: native KWin v6/PipeWire capture enabled")
+else()
+  message(STATUS "BLACK HYDRA: native KWin dependencies unavailable; using existing Portal capture")
+endif()
+'''
+        cmake = replace_once(cmake, marker, block + "\n" + marker, "CMake native dependency block")
+        cmake_path.write_text(cmake)
+
+    base_path = plugin / "common/cpp/include/flutter_webrtc_base.h"
+    base = base_path.read_text()
+    base_marker = "  virtual scoped_refptr<RTCMediaTrack> MediaTrackForId(const std::string& id);"
+    base_insert = base_marker + "\n\n  // Stop a platform screen-capture backend associated with a local video track.\n  virtual void StopScreenCaptureForTrack(const std::string& track_id) { (void)track_id; }"
+    if "StopScreenCaptureForTrack" not in base:
+        base = replace_once(base, base_marker, base_insert, "base screen-capture stop hook")
+        base_path.write_text(base)
+
+    screen_header_path = plugin / "common/cpp/include/flutter_screen_capture.h"
+    screen_header = screen_header_path.read_text()
+    if "StopScreenCaptureForTrack" not in screen_header:
+        screen_header = replace_once(
+            screen_header,
+            "  virtual ~FlutterScreenCapture();",
+            "  virtual ~FlutterScreenCapture();\n\n  void StopScreenCaptureForTrack(const std::string& track_id);\n\n  void GetDisplayMediaPortal(const EncodableMap& constraints,\n                             std::shared_ptr<MethodResultProxy> result);\n\n  bool TryStartKWinCapture(const EncodableMap& constraints,\n                           std::shared_ptr<MethodResultProxy> result);",
+            "screen-capture class methods")
+        # Header already includes memory/thread/containers in upstream 1.7.0;
+        # make the map declaration explicit rather than relying on transitive includes.
+        if "#include <map>" not in screen_header:
+            screen_header = screen_header.replace("#include <memory>", "#include <memory>\n#include <map>", 1)
+        forward = "namespace flutter_webrtc_plugin {\n\nclass FlutterScreenCapture"
+        forward_new = "namespace flutter_webrtc_plugin {\n\nclass KWinScreencastCapture;\n\nclass FlutterScreenCapture"
+        screen_header = replace_once(screen_header, forward, forward_new, "KWin capture forward declaration")
+        final_marker = "  scoped_refptr<RTCAudioSource> loopback_audio_source_;"
+        final_new = final_marker + "\n\n#ifdef BLACK_HYDRA_HAVE_KWIN\n  std::mutex kwin_captures_mutex_;\n  std::map<std::string, std::shared_ptr<KWinScreencastCapture>> kwin_captures_;\n  std::string active_kwin_track_id_;\n  bool kwin_starting_ = false;\n#endif"
+        screen_header = replace_once(screen_header, final_marker, final_new, "KWin capture ownership map")
+        screen_header_path.write_text(screen_header)
+
+    screen_cpp_path = plugin / "common/cpp/src/flutter_screen_capture.cc"
+    screen_cpp = screen_cpp_path.read_text()
+    if "BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1" not in screen_cpp:
+        include_marker = '#include "flutter_screen_capture.h"'
+        include_new = include_marker + "\n#ifdef BLACK_HYDRA_HAVE_KWIN\n#include \"kwin_screencast_capture.h\"\n#endif\n\n#include <cstdlib>\n#include <string>\n#include <glib.h>"
+        screen_cpp = replace_once(screen_cpp, include_marker, include_new, "KWin capture include")
+
+        old_signature = re.compile(
+            r"void FlutterScreenCapture::GetDisplayMedia\(\s*"
+            r"const EncodableMap& constraints,\s*"
+            r"std::unique_ptr<MethodResultProxy> result\) \{",
+            re.MULTILINE)
+        matches = list(old_signature.finditer(screen_cpp))
+        require(len(matches) == 1, "Не найдена единственная реализация GetDisplayMedia в flutter_webrtc 1.7.0")
+        portal_signature = (
+            "void FlutterScreenCapture::GetDisplayMediaPortal(\n"
+            "    const EncodableMap& constraints,\n"
+            "    std::shared_ptr<MethodResultProxy> result) {")
+        screen_cpp = old_signature.sub(portal_signature, screen_cpp, count=1)
+
+        wrapper = r'''
+// BLACK_HYDRA_KWIN_NATIVE_CAPTURE_V1
+void FlutterScreenCapture::GetDisplayMedia(
+    const EncodableMap& constraints,
+    std::unique_ptr<MethodResultProxy> result) {
+  std::shared_ptr<MethodResultProxy> shared_result(std::move(result));
+#ifdef BLACK_HYDRA_HAVE_KWIN
+  {
+    std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+    if (kwin_starting_ || !active_kwin_track_id_.empty()) {
+      shared_result->Error("CaptureAlreadyActive",
+                           "A native KWin screen-capture session is already active");
+      return;
+    }
+    // Reserve the one HOST capture slot before any native setup is attempted.
+    // A second method call cannot race through stream/track construction.
+    kwin_starting_ = true;
+  }
+  if (TryStartKWinCapture(constraints, shared_result)) {
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+    kwin_starting_ = false;
+  }
+#endif
+  GetDisplayMediaPortal(constraints, shared_result);
+}
+
+bool FlutterScreenCapture::TryStartKWinCapture(
+    const EncodableMap& constraints,
+    std::shared_ptr<MethodResultProxy> result) {
+#ifndef BLACK_HYDRA_HAVE_KWIN
+  (void)constraints;
+  (void)result;
+  return false;
+#else
+  const auto release_start_reservation = [this]() {
+    std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+    kwin_starting_ = false;
+  };
+  const char* wayland = std::getenv("WAYLAND_DISPLAY");
+  const char* session_type = std::getenv("XDG_SESSION_TYPE");
+  const char* desktop = std::getenv("XDG_CURRENT_DESKTOP");
+  const char* kde_session = std::getenv("KDE_FULL_SESSION");
+  const bool is_wayland = wayland != nullptr && wayland[0] != '\0' &&
+      (session_type == nullptr || session_type[0] == '\0' ||
+       std::string(session_type) == "wayland");
+  const bool is_kde = (desktop != nullptr &&
+      (std::string(desktop).find("KDE") != std::string::npos ||
+       std::string(desktop).find("Plasma") != std::string::npos)) ||
+      (kde_session != nullptr && std::string(kde_session) == "true");
+  if (!is_wayland || !is_kde) {
+    return false;
+  }
+  g_message("BLACK HYDRA: selecting native KWin v6/PipeWire screen capture");
+
+  // Keep the existing system-audio loopback implementation on its established
+  // Portal path. BLACK HYDRA host LIVE currently requests audio:false.
+  const auto audio_it = constraints.find(EncodableValue("audio"));
+  if (audio_it != constraints.end()) {
+    if (TypeIs<bool>(audio_it->second) && GetValue<bool>(audio_it->second)) {
+      return false;
+    }
+    if (TypeIs<EncodableMap>(audio_it->second)) {
+      return false;
+    }
+  }
+
+  {
+    std::lock_guard<std::mutex> capture_lock(capturers_mutex_);
+    if (!active_capturers_.empty()) {
+      result->Error("CaptureAlreadyActive",
+                    "A Portal desktop capture is already active");
+      release_start_reservation();
+      return true;
+    }
+  }
+  {
+    std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+    if (!kwin_starting_ || !active_kwin_track_id_.empty()) {
+      result->Error("CaptureAlreadyActive",
+                    "A native KWin screen-capture session is already active");
+      kwin_starting_ = false;
+      return true;
+    }
+  }
+
+  const EncodableMap video_constraints = findMap(constraints, "video");
+  uint32_t pointer_mode = ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED;
+  const std::string cursor = findString(video_constraints, "cursor");
+  if (cursor == "never") {
+    pointer_mode = ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_HIDDEN;
+  } else if (video_constraints.find(EncodableValue("cursor")) != video_constraints.end() &&
+             !findBoolean(video_constraints, "cursor")) {
+    pointer_mode = ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_HIDDEN;
+  }
+
+  const std::string stream_id = base_->GenerateUUID();
+  scoped_refptr<RTCMediaStream> stream = base_->factory_->CreateStream(stream_id.c_str());
+  if (!stream) {
+    result->Error("KWinCaptureInit", "Could not create a WebRTC media stream");
+    release_start_reservation();
+    return true;
+  }
+  scoped_refptr<RTCVideoSource> video_source = base_->factory_->CreateCustomVideoSource(
+      "black_hydra_kwin_screen", base_->ParseMediaConstraints(video_constraints));
+  if (!video_source) {
+    result->Error("KWinCaptureInit", "libwebrtc did not create a custom video source");
+    release_start_reservation();
+    return true;
+  }
+  scoped_refptr<RTCVideoTrack> track =
+      base_->factory_->CreateVideoTrack(video_source, stream_id.c_str());
+  if (!track) {
+    result->Error("KWinCaptureInit", "libwebrtc did not create a video track");
+    release_start_reservation();
+    return true;
+  }
+
+  const std::string track_id = track->id().std_string();
+  if (!stream->AddTrack(track)) {
+    result->Error("KWinCaptureInit", "Could not attach the video track to its stream");
+    release_start_reservation();
+    return true;
+  }
+
+  EncodableMap params;
+  params[EncodableValue("streamId")] = EncodableValue(stream_id);
+  params[EncodableValue("audioTracks")] = EncodableValue(EncodableList());
+  EncodableMap track_info;
+  track_info[EncodableValue("id")] = EncodableValue(track_id);
+  track_info[EncodableValue("label")] = EncodableValue(track_id);
+  track_info[EncodableValue("kind")] = EncodableValue(track->kind().std_string());
+  track_info[EncodableValue("enabled")] = EncodableValue(track->enabled());
+  EncodableList video_tracks;
+  video_tracks.push_back(EncodableValue(track_info));
+  params[EncodableValue("videoTracks")] = EncodableValue(video_tracks);
+
+  auto capture = std::make_shared<KWinScreencastCapture>(
+      video_source, pointer_mode,
+      [track_id](const std::string& reason) {
+        g_warning("BLACK HYDRA KWin capture failed after first frame (track %s): %s",
+                  track_id.c_str(), reason.c_str());
+      });
+  {
+    std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+    if (!kwin_starting_ || !active_kwin_track_id_.empty()) {
+      result->Error("CaptureAlreadyActive",
+                    "A native KWin screen-capture session is already starting or active");
+      kwin_starting_ = false;
+      return true;
+    }
+    active_kwin_track_id_ = track_id;
+    kwin_captures_[track_id] = capture;
+  }
+  base_->local_tracks_[track_id] = track;
+  base_->video_sources_[track_id] = {video_source};
+  base_->local_streams_[stream_id] = stream;
+
+  PostToWorker([this, capture, stream_id, track_id, params, constraints, result]() {
+    std::string start_error;
+    const KWinScreencastCapture::StartStatus status = capture->Start(&start_error);
+    if (status == KWinScreencastCapture::StartStatus::kStarted) {
+      bool still_active = false;
+      {
+        std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+        const auto active = kwin_captures_.find(track_id);
+        still_active = active != kwin_captures_.end() &&
+                       active_kwin_track_id_ == track_id;
+        if (still_active) kwin_starting_ = false;
+      }
+      if (!still_active) {
+        PostResult([result]() {
+          result->Error("KWinCaptureCancelled",
+                        "Screen capture was stopped before the WebRTC stream was published");
+        });
+        return;
+      }
+      PostResult([result, params]() {
+        result->Success(EncodableValue(params));
+      });
+      return;
+    }
+
+    // Tear down the partially constructed native stream before touching the
+    // Portal path. Only kUnsupported is eligible for Portal fallback: it means
+    // no KWin stream_output request was sent. Any post-request failure is final
+    // for this attempt and must not open another chooser automatically.
+    PostResult([this, stream_id, track_id, constraints, result,
+                status, start_error]() {
+      StopScreenCaptureForTrack(track_id);
+      base_->local_streams_.erase(stream_id);
+      base_->local_tracks_.erase(track_id);
+      base_->video_sources_.erase(track_id);
+      if (status == KWinScreencastCapture::StartStatus::kUnsupported) {
+        GetDisplayMediaPortal(constraints, result);
+      } else {
+        result->Error("KWinPipeWireCaptureFailed",
+                      start_error.empty() ? "Native KWin/PipeWire capture failed"
+                                          : start_error);
+      }
+    });
+  });
+  return true;
+#endif
+}
+
+void FlutterScreenCapture::StopScreenCaptureForTrack(const std::string& track_id) {
+#ifdef BLACK_HYDRA_HAVE_KWIN
+  {
+    // Keep the reservation until PipeWire and the KWin stream are actually
+    // stopped; another Start must not overlap the previous session teardown.
+    std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+    const auto it = kwin_captures_.find(track_id);
+    const bool owns_capture = it != kwin_captures_.end() ||
+                              active_kwin_track_id_ == track_id;
+    if (!owns_capture) {
+      return;
+    }
+    const bool owns_capture = it != kwin_captures_.end() ||
+                              active_kwin_track_id_ == track_id;
+    if (!owns_capture) {
+      return;
+    }
+    if (it != kwin_captures_.end()) {
+      if (it->second) it->second->Stop();
+      kwin_captures_.erase(it);
+    }
+    if (active_kwin_track_id_ == track_id) {
+      active_kwin_track_id_.clear();
+    }
+    kwin_starting_ = false;
+  }
+#else
+  (void)track_id;
+#endif
+}
+
+'''
+        insert_marker = portal_signature
+        screen_cpp = replace_once(screen_cpp, insert_marker, wrapper + insert_marker,
+                                  "KWin GetDisplayMedia dispatcher and native track path")
+
+    # FlutterScreenCapture and FlutterWebRTCBase are sibling bases. Route the
+    # base-class lifetime hook through the concrete FlutterWebRTC multiply-
+    # inherited plugin, rather than incorrectly marking the screen capturer as
+    # a base-class override.
+    webrtc_header_path = plugin / "common/cpp/include/flutter_webrtc.h"
+    webrtc_header = webrtc_header_path.read_text()
+    if "StopScreenCaptureForTrack(const std::string& track_id) override" not in webrtc_header:
+        webrtc_header = replace_once(
+            webrtc_header,
+            "  virtual ~FlutterWebRTC();",
+            "  virtual ~FlutterWebRTC();\n\n  void StopScreenCaptureForTrack(const std::string& track_id) override;",
+            "FlutterWebRTC base lifecycle bridge declaration")
+        webrtc_header_path.write_text(webrtc_header)
+
+    webrtc_cpp_path = plugin / "common/cpp/src/flutter_webrtc.cc"
+    webrtc_cpp = webrtc_cpp_path.read_text()
+    if "FlutterWebRTC::StopScreenCaptureForTrack" not in webrtc_cpp:
+        closing_namespace = "}  // namespace flutter_webrtc_plugin"
+        require(webrtc_cpp.count(closing_namespace) == 1,
+                "Не найден завершающий namespace в flutter_webrtc.cc")
+        bridge = """
+void FlutterWebRTC::StopScreenCaptureForTrack(const std::string& track_id) {
+  FlutterScreenCapture::StopScreenCaptureForTrack(track_id);
+}
+
+"""
+        webrtc_cpp = webrtc_cpp.replace(closing_namespace, bridge + closing_namespace, 1)
+        webrtc_cpp_path.write_text(webrtc_cpp)
+
+    # Explicitly stop KWin/PipeWire before the plugin worker is torn down.
+    destructor_marker = "  StopWorker();\n}\n\nvoid FlutterScreenCapture::StopWorker()"
+    destructor_insert = """#ifdef BLACK_HYDRA_HAVE_KWIN
+  std::vector<std::shared_ptr<KWinScreencastCapture>> kwin_captures;
+  {
+    std::lock_guard<std::mutex> lock(kwin_captures_mutex_);
+    for (const auto& entry : kwin_captures_) {
+      kwin_captures.push_back(entry.second);
+    }
+    kwin_captures_.clear();
+    active_kwin_track_id_.clear();
+    kwin_starting_ = false;
+  }
+  for (const auto& capture : kwin_captures) {
+    if (capture) capture->Stop();
+  }
+#endif
+
+  StopWorker();
+}
+
+void FlutterScreenCapture::StopWorker()"""
+    screen_cpp = replace_once(screen_cpp, destructor_marker, destructor_insert,
+                              "native capture destructor cleanup")
+
+    screen_cpp_path.write_text(screen_cpp)
+
+    # Stop KWin capture before libwebrtc erases the track/source.
+    media_path = plugin / "common/cpp/src/flutter_media_stream.cc"
+    media = media_path.read_text()
+    media = media.replace(
+        """    for (auto track : video_tracks.std_vector()) {
+      stream->RemoveTrack(track);""",
+        """    for (auto track : video_tracks.std_vector()) {
+      base_->StopScreenCaptureForTrack(track->id().std_string());
+      stream->RemoveTrack(track);""", 1)
+    # TrackDispose has the same RemoveTrack sequence, but lives in a nested loop.
+    media = media.replace(
+        """      if (track->id().std_string() == track_id) {
+        stream->RemoveTrack(track);""",
+        """      if (track->id().std_string() == track_id) {
+        base_->StopScreenCaptureForTrack(track_id);
+        stream->RemoveTrack(track);""", 1)
+    require("StopScreenCaptureForTrack" in media,
+            "Не удалось встроить остановку KWin capture в track/stream disposal")
+    media_path.write_text(media)
+
+    print("KWIN_NATIVE_OVERLAY_APPLIED")
+    print(f"Project: {project}")
+    print(f"Plugin:  {plugin}")
+    print(f"Backup:  {backup_root}")
+    print("CMake dependencies: wayland-client + libpipewire-0.3 + wayland-scanner (optional)")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(2)

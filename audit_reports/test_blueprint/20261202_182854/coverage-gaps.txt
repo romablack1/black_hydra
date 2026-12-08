@@ -1,0 +1,748 @@
+BLACK HYDRA — LCOV UNCOVERED LINE AUDIT
+
+lib/services/connection_service.dart: 9/89 (10.11%), missing=80
+  Lines: 28-33, 35-36, 39-40, 43-44, 46-48, 50, 53, 58-59, 63-64, 66-68, 70, 76, 80, 83-85, 87-90, 92-96, 98-99, 103, 110-112, 117-118, 121, 126, 132-133, 135-139, 141, 143-144, 149, 158-160, 165-167, 169, 171, 173-174, 177-178, 180-183, 190, 192-194
+  --- line 28 ---
+     27: 
+     28:   static Future<String> openInSystemBrowser(Uri uri) async {
+     29:     if (Platform.isWindows) {
+  --- line 29 ---
+     28:   static Future<String> openInSystemBrowser(Uri uri) async {
+     29:     if (Platform.isWindows) {
+     30:       final candidates = <String>[];
+  --- line 30 ---
+     29:     if (Platform.isWindows) {
+     30:       final candidates = <String>[];
+     31:       final local = Platform.environment['LOCALAPPDATA'];
+  --- line 31 ---
+     30:       final candidates = <String>[];
+     31:       final local = Platform.environment['LOCALAPPDATA'];
+     32:       final programFiles = Platform.environment['ProgramFiles'];
+  --- line 32 ---
+     31:       final local = Platform.environment['LOCALAPPDATA'];
+     32:       final programFiles = Platform.environment['ProgramFiles'];
+     33:       final programFilesX86 = Platform.environment['ProgramFiles(x86)'];
+  --- line 33 ---
+     32:       final programFiles = Platform.environment['ProgramFiles'];
+     33:       final programFilesX86 = Platform.environment['ProgramFiles(x86)'];
+     34:       if (local != null) {
+  --- line 35 ---
+     34:       if (local != null) {
+     35:         candidates.add('$local\\Microsoft\\Edge\\Application\\msedge.exe');
+     36:         candidates.add('$local\\Google\\Chrome\\Application\\chrome.exe');
+  --- line 36 ---
+     35:         candidates.add('$local\\Microsoft\\Edge\\Application\\msedge.exe');
+     36:         candidates.add('$local\\Google\\Chrome\\Application\\chrome.exe');
+     37:       }
+  --- line 39 ---
+     38:       if (programFiles != null) {
+     39:         candidates.add('$programFiles\\Microsoft\\Edge\\Application\\msedge.exe');
+     40:         candidates.add('$programFiles\\Google\\Chrome\\Application\\chrome.exe');
+  --- line 40 ---
+     39:         candidates.add('$programFiles\\Microsoft\\Edge\\Application\\msedge.exe');
+     40:         candidates.add('$programFiles\\Google\\Chrome\\Application\\chrome.exe');
+     41:       }
+  --- line 43 ---
+     42:       if (programFilesX86 != null) {
+     43:         candidates.add('$programFilesX86\\Microsoft\\Edge\\Application\\msedge.exe');
+     44:         candidates.add('$programFilesX86\\Google\\Chrome\\Application\\chrome.exe');
+  --- line 44 ---
+     43:         candidates.add('$programFilesX86\\Microsoft\\Edge\\Application\\msedge.exe');
+     44:         candidates.add('$programFilesX86\\Google\\Chrome\\Application\\chrome.exe');
+     45:       }
+  (показаны первые 12 контекстов из 80 непокрытых строк)
+
+lib/screens/session_screen.dart: 23/159 (14.47%), missing=136
+  Lines: 39-40, 42, 46-48, 50-55, 57-58, 60-64, 68-70, 77-78, 80-83, 98-100, 103-105, 111-116, 120-121, 124-128, 131-132, 134-135, 137-140, 143-144, 158, 160, 164-168, 170, 176-181, 184-186, 188-192, 194, 197-201, 229, 231, 257, 259-260, 262, 264, 278, 280-283, 285, 287-290, 294, 296-297, 299, 303-304, 306, 308-309, 311, 313-314, 318-322, 325-335, 339, 343, 345, 360-361, 364
+  --- line 39 ---
+     38:     if (_hasEmbeddedWebView) {
+     39:       if (HostPlatformBridge.supportsKeepScreenOn) {
+     40:         unawaited(HostPlatformBridge.setKeepScreenOn(true));
+  --- line 40 ---
+     39:       if (HostPlatformBridge.supportsKeepScreenOn) {
+     40:         unawaited(HostPlatformBridge.setKeepScreenOn(true));
+     41:       }
+  --- line 42 ---
+     41:       }
+     42:       unawaited(_initializeWebView());
+     43:     }
+  --- line 46 ---
+     45: 
+     46:   Future<void> _initializeWebView() async {
+     47:     final controller = WebViewController();
+  --- line 47 ---
+     46:   Future<void> _initializeWebView() async {
+     47:     final controller = WebViewController();
+     48:     _webView = controller;
+  --- line 48 ---
+     47:     final controller = WebViewController();
+     48:     _webView = controller;
+     49:     try {
+  --- line 50 ---
+     49:     try {
+     50:       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+     51:       await controller.setBackgroundColor(const Color(0xFF090711));
+  --- line 51 ---
+     50:       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+     51:       await controller.setBackgroundColor(const Color(0xFF090711));
+     52:       await controller.setNavigationDelegate(
+  --- line 52 ---
+     51:       await controller.setBackgroundColor(const Color(0xFF090711));
+     52:       await controller.setNavigationDelegate(
+     53:         NavigationDelegate(
+  --- line 53 ---
+     52:       await controller.setNavigationDelegate(
+     53:         NavigationDelegate(
+     54:           onPageStarted: (_) {
+  --- line 54 ---
+     53:         NavigationDelegate(
+     54:           onPageStarted: (_) {
+     55:             if (mounted) setState(() { _loading = true; _webError = null; });
+  --- line 55 ---
+     54:           onPageStarted: (_) {
+     55:             if (mounted) setState(() { _loading = true; _webError = null; });
+     56:           },
+  (показаны первые 12 контекстов из 136 непокрытых строк)
+
+lib/screens/remote_tools_screen.dart: 159/832 (19.11%), missing=673
+  Lines: 87-90, 92, 94, 96, 100, 102-109, 114-116, 119, 121-130, 138, 140-144, 150, 152-153, 156-157, 176, 187-191, 194-198, 201-207, 209-212, 214-222, 225-226, 228-232, 235, 237, 241-243, 245, 250-275, 278-293, 297-299, 302-309, 311-314, 316-319, 324-329, 332-335, 338-341, 345-347, 349-353, 355-357, 360, 363-370, 374-376, 379-386, 388, 391-394, 396-397, 399, 401, 405-407, 409-410, 412, 416-418, 420-423, 425, 429-430, 432-433, 437, 440, 443-445, 448-453, 456, 459, 461, 464-466, 470-472, 477-479, 482-487, 491-493, 496, 498, 500-502, 504, 507-511, 518-519, 521-523, 528, 530-531, 533-537, 539-547, 549, 552-553, 558, 560, 562, 564, 566, 568, 572, 577-582, 588-593, 596-597, 599-604, 607-608, 612-613, 615-617, 619, 621-625, 631-633, 635, 637-638, 642, 646-654, 656-657, 659, 661, 665-668, 670-671, 673, 675, 679-688, 691-692, 694-695, 697, 701-704, 706-708, 715-717, 721, 723, 727, 729-730, 732-733, 735-738, 740, 743, 747, 749-750, 752-753, 755, 757, 759, 761, 764, 769-772, 775, 777-779, 784-785, 790, 792, 795, 799, 805, 807, 809, 814-815, 819-821, 824-829, 831-837, 840-843, 847-851, 856-859, 862-863, 865, 867-871, 875-878, 881, 884-893, 895-896, 900-909, 913-915, 917-920, 923-924, 928-930, 932, 936-937, 940, 944-948, 952-956, 960-971, 975-979, 982-987, 989-991, 993-994, 996-997, 1000-1003, 1005-1006, 1008-1009, 1011-1013, 1017-1031, 1035-1042, 1044, 1046-1047, 1049, 1051, 1053, 1071, 1080-1081, 1083, 1087, 1089, 1095, 1105, 1125-1134, 1143, 1178, 1212, 1214, 1216-1217, 1220-1221, 1223, 1225, 1227-1228, 1231, 1239-1240, 1242-1243, 1249-1254, 1256-1258, 1279, 1295, 1297-1298, 1319, 1323, 1329-1330, 1344, 1347-1349, 1351, 1363-1365, 1367-1370, 1372, 1374-1375, 1377, 1385-1388, 1391-1395, 1415-1420, 1449-1450, 1452, 1458-1462, 1476
+  --- line 87 ---
+     86:       final dir = await getApplicationSupportDirectory();
+     87:       final file = File('${dir.path}/last_host_url.txt');
+     88:       if (await file.exists()) {
+  --- line 88 ---
+     87:       final file = File('${dir.path}/last_host_url.txt');
+     88:       if (await file.exists()) {
+     89:         final saved = (await file.readAsString()).trim();
+  --- line 89 ---
+     88:       if (await file.exists()) {
+     89:         final saved = (await file.readAsString()).trim();
+     90:         if (saved.isNotEmpty && mounted) setState(() => _url.text = saved);
+  --- line 90 ---
+     89:         final saved = (await file.readAsString()).trim();
+     90:         if (saved.isNotEmpty && mounted) setState(() => _url.text = saved);
+     91:       }
+  --- line 92 ---
+     91:       }
+     92:       await _loadCachedFiles();
+     93:     } catch (_) {
+  --- line 94 ---
+     93:     } catch (_) {
+     94:       await _loadCachedFiles();
+     95:     } finally {
+  --- line 96 ---
+     95:     } finally {
+     96:       if (mounted) setState(() => _isLoadingFiles = false);
+     97:     }
+  --- line 100 ---
+     99: 
+    100:   String _hostOrigin(String value) {
+    101:     try {
+  --- line 102 ---
+    101:     try {
+    102:       final parsed = Uri.parse(value.trim());
+    103:       if (!parsed.hasAuthority || parsed.host.isEmpty || !{'http', 'https'}.contains(parsed.scheme)) return '';
+  --- line 103 ---
+    102:       final parsed = Uri.parse(value.trim());
+    103:       if (!parsed.hasAuthority || parsed.host.isEmpty || !{'http', 'https'}.contains(parsed.scheme)) return '';
+    104:       return Uri(
+  --- line 104 ---
+    103:       if (!parsed.hasAuthority || parsed.host.isEmpty || !{'http', 'https'}.contains(parsed.scheme)) return '';
+    104:       return Uri(
+    105:         scheme: parsed.scheme,
+  --- line 105 ---
+    104:       return Uri(
+    105:         scheme: parsed.scheme,
+    106:         host: parsed.host,
+  (показаны первые 12 контекстов из 673 непокрытых строк)
+
+lib/services/host_server.dart: 687/1767 (38.88%), missing=1080
+  Lines: 25, 38, 45, 51-53, 55-59, 61-62, 64-65, 70-71, 73, 76, 79-80, 83-84, 86, 89, 91, 94, 96, 98, 100, 102, 104, 106, 113, 120, 130, 139-142, 145, 149-150, 152-154, 156, 162, 171, 173-176, 179, 182, 189-190, 194, 197, 200, 204, 218-220, 274, 276, 282-284, 299, 325-326, 348-353, 385, 412-414, 422-426, 428-432, 434-435, 437-439, 442-443, 445, 447-448, 450, 452-456, 462-463, 467-473, 478, 480-481, 495, 499-502, 505-506, 508, 510-512, 526, 528-529, 531, 534-538, 540-541, 568-572, 691, 704-708, 710-712, 749-752, 754, 758-759, 768-771, 773, 776-777, 786-789, 791, 794-795, 799-800, 802, 804, 806-808, 812-816, 818, 821-822, 826-832, 834, 837-838, 840-842, 845, 848, 861, 863, 866-867, 869-870, 873, 881-884, 886, 889-890, 894-897, 899, 902-903, 905-907, 910, 913, 924-927, 932, 934-936, 940-941, 943-944, 971-973, 1091, 1095, 1103, 1114-1115, 1117, 1160-1161, 1171-1172, 1184, 1186-1187, 1205-1207, 1215, 1220, 1225, 1231, 1238, 1240-1242, 1247-1248, 1251, 1254, 1266-1267, 1269-1274, 1277, 1281-1282, 1286-1287, 1291, 1294, 1298-1300, 1304, 1306-1307, 1309-1313, 1317-1318, 1324-1329, 1331-1333, 1336-1339, 1341-1344, 1359-1360, 1363-1364, 1368-1369, 1388-1391, 1394-1398, 1400-1403, 1405-1406, 1408, 1410-1411, 1414, 1416, 1419-1420, 1422, 1424, 1429, 1431, 1451, 1454-1457, 1461, 1466-1467, 1469-1471, 1473-1475, 1478-1480, 1489-1490, 1496-1497, 1504, 1506, 1508-1509, 1516-1517, 1524, 1527, 1534, 1537-1538, 1545, 1551, 1559-1562, 1569, 1571-1572, 1574, 1578, 1584-1585, 1592-1594, 1601-1604, 1614-1616, 1619-1623, 1625, 1627, 1630-1632, 1637-1638, 1649-1651, 1653, 1658-1667, 1671, 1674-1675, 1677-1679, 1681, 1683, 1689-1690, 1692, 1696-1699, 1702, 1705, 1707-1709, 1712, 1714, 1718, 1723-1724, 1727, 1729, 1731, 1733, 1737-1738, 1749, 1752, 1755, 1757, 1763-1767, 1780, 1787-1792, 1797-1801, 1803-1807, 1809, 1814-1820, 1822-1823, 1825-1829, 1831, 1833-1836, 1838, 1840, 1844-1850, 1857, 1859, 1861-1865, 1867, 1870-1872, 1875, 1879-1880, 1882, 1886, 1890-1893, 1897, 1899-1903, 1905-1906, 1909-1911, 1913-1914, 1917-1922, 1924-1925, 1927-1929, 1934-1935, 1938, 1949, 1952-1953, 1956, 1961, 1963-1964, 1967-1970, 1972-1973, 1975, 1978, 1980, 1985, 1987, 1989, 1992-1993, 1998, 2000, 2003, 2005-2006, 2012, 2016, 2020, 2022, 2025, 2027, 2032-2033, 2040-2042, 2045, 2054, 2062, 2064-2065, 2074-2075, 2077, 2081-2083, 2089-2092, 2097-2105, 2108, 2110, 2113-2114, 2122-2125, 2127, 2130-2133, 2138-2140, 2143, 2145, 2148, 2157-2159, 2165, 2167-2168, 2171-2172, 2174, 2178, 2180, 2186, 2189-2190, 2192-2196, 2199-2200, 2210, 2214, 2216-2220, 2226-2227, 2229, 2232-2233, 2235, 2240-2245, 2247-2248, 2251, 2253, 2259, 2262, 2264, 2269, 2277-2278, 2280-2281, 2284-2285, 2288, 2290, 2296, 2299-2302, 2305, 2314, 2322-2323, 2325-2327, 2330, 2333-2334, 2337-2338, 2341, 2343, 2346, 2349, 2351-2353, 2356, 2358-2359, 2363, 2368, 2373, 2383, 2393, 2401-2402, 2404-2405, 2411, 2415-2416, 2418, 2422, 2424, 2430, 2433-2435, 2437, 2443, 2451, 2453, 2459, 2463-2464, 2469, 2471, 2477-2479, 2481, 2491, 2496, 2498, 2502-2506, 2508, 2512-2513, 2515, 2517-2518, 2522, 2527, 2529, 2533-2539, 2541, 2545-2546, 2548, 2550-2551, 2555, 2635-2636, 2665, 2678, 2681, 2685-2687, 2689-2690, 2692, 2694, 2707-2709, 2713-2715, 2717, 2722-2723, 2726-2727, 2731, 2736-2739, 2742-2743, 2748, 2830-2831, 2860-2862, 2866, 2948-2951, 2959-2960, 2963-2965, 2977-2978, 2984-2985, 2988, 3041, 3043, 3104, 3113, 3115, 3119, 3169, 3189-3194, 3206, 3218, 3229, 3250, 3252, 3256, 3294, 3312-3314, 3316-3318, 3335-3339, 3352, 3365, 3373, 3376-3377, 3410, 3442, 3460-3461, 3473, 3484, 3519-3520, 3532, 3538-3539, 3543-3544, 3549, 3557, 3563-3564, 3582, 3588-3589, 3594, 3596, 3601, 3619, 3629-3630, 3640, 3642, 3644-3645, 3651-3652, 3657, 3678-3679, 3681, 3685, 3687, 3691, 3718-3723, 3780, 3785, 3787, 3791, 3814-3818, 3820-3821, 3823, 3825, 3828-3830, 3838-3839, 3842, 3845-3846, 3848-3849, 3864-3865, 3867-3868, 3871, 3900, 3931, 3936-3937, 3939, 3941, 3954-3955, 3959-3960, 3962-3963, 3965, 3969-3971, 3973-3976, 3980-3982, 3984-3985, 3988, 4001, 4003, 4010, 4013-4016, 4019, 4022, 4024, 4026-4029, 4032, 4034, 4036, 4039-4043, 4046, 4048, 4051, 4053, 4056, 4060-4061, 4065, 4068, 4072-4073, 4077-4080, 4082-4083, 4085-4087, 4089-4090, 4098, 4103-4105, 4110, 4115-4116, 4122, 4124-4129, 4132, 4134, 4137, 4139, 4143, 4147-4149, 4151, 4155-4156, 4161-4164, 4166-4170, 4173-4176, 4181-4183, 4186-4189, 4192, 4197-4202, 4204, 4208-4211
+  --- line 25 ---
+     24: class _ProcessOutcome {
+     25:   const _ProcessOutcome(
+     26:     this.exitCode,
+  --- line 38 ---
+     37: /// Runs a child process with a hard wall-clock limit and kills it on timeout.
+     38: Future<_ProcessOutcome> _runBoundedProcess(
+     39:   String executable,
+  --- line 45 ---
+     44: }) async {
+     45:   final process = await Process.start(
+     46:     executable,
+  --- line 51 ---
+     50:   );
+     51:   final stdoutFuture = process.stdout.fold<List<int>>(
+     52:     <int>[],
+  --- line 52 ---
+     51:   final stdoutFuture = process.stdout.fold<List<int>>(
+     52:     <int>[],
+     53:     (all, part) => all..addAll(part),
+  --- line 53 ---
+     52:     <int>[],
+     53:     (all, part) => all..addAll(part),
+     54:   );
+  --- line 55 ---
+     54:   );
+     55:   final stderrFuture = utf8.decoder.bind(process.stderr).join();
+     56:   final exitFuture = process.exitCode;
+  --- line 56 ---
+     55:   final stderrFuture = utf8.decoder.bind(process.stderr).join();
+     56:   final exitFuture = process.exitCode;
+     57:   final finished = Completer<bool>();
+  --- line 57 ---
+     56:   final exitFuture = process.exitCode;
+     57:   final finished = Completer<bool>();
+     58:   final timer = Timer(timeout, () {
+  --- line 58 ---
+     57:   final finished = Completer<bool>();
+     58:   final timer = Timer(timeout, () {
+     59:     if (!finished.isCompleted) finished.complete(true);
+  --- line 59 ---
+     58:   final timer = Timer(timeout, () {
+     59:     if (!finished.isCompleted) finished.complete(true);
+     60:   });
+  --- line 61 ---
+     60:   });
+     61:   exitFuture.then((_) {
+     62:     if (!finished.isCompleted) finished.complete(false);
+  (показаны первые 12 контекстов из 1080 непокрытых строк)
+
+lib/screens/host_screen.dart: 105/267 (39.33%), missing=162
+  Lines: 45, 47-49, 56, 61, 63-65, 68-69, 71, 74-77, 81, 86, 90, 92-98, 106-109, 114, 116-117, 129-133, 137-139, 142-143, 145-150, 152, 154, 158-159, 161-164, 166, 168, 172-173, 175-176, 179-183, 186, 189-191, 194-197, 199-201, 204-205, 209-211, 214, 216-217, 219, 221, 225, 228, 230, 234, 236-237, 239, 243-245, 287-289, 291-293, 295-296, 299-303, 305-306, 308, 313-314, 329-331, 339, 387, 389-391, 393, 396, 398-400, 402, 406, 408, 411-417, 441-442, 447-448, 450, 452, 456-457, 459, 480, 483-491, 493-494, 496
+  --- line 45 ---
+     44: 
+     45:   @override
+     46:   void didChangeAppLifecycleState(AppLifecycleState state) {
+  --- line 47 ---
+     46:   void didChangeAppLifecycleState(AppLifecycleState state) {
+     47:     if (state == AppLifecycleState.resumed) {
+     48:       _refreshAccessibility();
+  --- line 48 ---
+     47:     if (state == AppLifecycleState.resumed) {
+     48:       _refreshAccessibility();
+     49:       _refreshIOSStatus();
+  --- line 49 ---
+     48:       _refreshAccessibility();
+     49:       _refreshIOSStatus();
+     50:     }
+  --- line 56 ---
+     55:     final enabled = await HostPlatformBridge.isAccessibilityEnabled();
+     56:     if (mounted) setState(() => _accessibilityEnabled = enabled);
+     57:   }
+  --- line 61 ---
+     60:     if (!Platform.isIOS) return Future<void>.value();
+     61:     final pending = _iosStatusFuture;
+     62:     if (pending != null) return pending;
+  --- line 63 ---
+     62:     if (pending != null) return pending;
+     63:     final future = _loadIOSStatus();
+     64:     _iosStatusFuture = future;
+  --- line 64 ---
+     63:     final future = _loadIOSStatus();
+     64:     _iosStatusFuture = future;
+     65:     return future.whenComplete(() => _iosStatusFuture = null);
+  --- line 65 ---
+     64:     _iosStatusFuture = future;
+     65:     return future.whenComplete(() => _iosStatusFuture = null);
+     66:   }
+  --- line 68 ---
+     67: 
+     68:   Future<void> _loadIOSStatus() async {
+     69:     if (mounted) setState(() => _iosStatusBusy = true);
+  --- line 69 ---
+     68:   Future<void> _loadIOSStatus() async {
+     69:     if (mounted) setState(() => _iosStatusBusy = true);
+     70:     var jailbroken = false;
+  --- line 71 ---
+     70:     var jailbroken = false;
+     71:     var signals = <String>[];
+     72:     var trollVnc = false;
+  (показаны первые 12 контекстов из 162 непокрытых строк)
+
+lib/services/host_telemetry.dart: 71/141 (50.35%), missing=70
+  Lines: 28-43, 65, 93, 161-162, 174, 185-186, 188, 192-199, 201-202, 206, 212, 218-228, 235, 241-242, 248-256, 258, 260-268, 275
+  --- line 28 ---
+     27:         cpuTemperatureC = metrics['cpuTemperatureC'] as double?;
+     28:       } else if (Platform.isWindows) {
+     29:         final metrics = await _collectWindows();
+  --- line 29 ---
+     28:       } else if (Platform.isWindows) {
+     29:         final metrics = await _collectWindows();
+     30:         cpuPercent = metrics['cpuPercent'] as double?;
+  --- line 30 ---
+     29:         final metrics = await _collectWindows();
+     30:         cpuPercent = metrics['cpuPercent'] as double?;
+     31:         ramUsedGb = metrics['ramUsedGb'] as double?;
+  --- line 31 ---
+     30:         cpuPercent = metrics['cpuPercent'] as double?;
+     31:         ramUsedGb = metrics['ramUsedGb'] as double?;
+     32:         ramFreeGb = metrics['ramFreeGb'] as double?;
+  --- line 32 ---
+     31:         ramUsedGb = metrics['ramUsedGb'] as double?;
+     32:         ramFreeGb = metrics['ramFreeGb'] as double?;
+     33:       } else if (Platform.isMacOS) {
+  --- line 33 ---
+     32:         ramFreeGb = metrics['ramFreeGb'] as double?;
+     33:       } else if (Platform.isMacOS) {
+     34:         final metrics = await _collectMacOS();
+  --- line 34 ---
+     33:       } else if (Platform.isMacOS) {
+     34:         final metrics = await _collectMacOS();
+     35:         cpuPercent = metrics['cpuPercent'] as double?;
+  --- line 35 ---
+     34:         final metrics = await _collectMacOS();
+     35:         cpuPercent = metrics['cpuPercent'] as double?;
+     36:         ramUsedGb = metrics['ramUsedGb'] as double?;
+  --- line 36 ---
+     35:         cpuPercent = metrics['cpuPercent'] as double?;
+     36:         ramUsedGb = metrics['ramUsedGb'] as double?;
+     37:         ramFreeGb = metrics['ramFreeGb'] as double?;
+  --- line 37 ---
+     36:         ramUsedGb = metrics['ramUsedGb'] as double?;
+     37:         ramFreeGb = metrics['ramFreeGb'] as double?;
+     38:       } else if (Platform.isAndroid) {
+  --- line 38 ---
+     37:         ramFreeGb = metrics['ramFreeGb'] as double?;
+     38:       } else if (Platform.isAndroid) {
+     39:         final metrics = await HostPlatformBridge.getAndroidTelemetry();
+  --- line 39 ---
+     38:       } else if (Platform.isAndroid) {
+     39:         final metrics = await HostPlatformBridge.getAndroidTelemetry();
+     40:         ramUsedGb = (metrics['ramUsedGb'] as num?)?.toDouble();
+  (показаны первые 12 контекстов из 70 непокрытых строк)
+
+lib/services/remote_control_client.dart: 234/413 (56.66%), missing=179
+  Lines: 44, 56-62, 96, 125-127, 129-131, 138-139, 143-144, 148, 153, 155-161, 163-165, 172, 175-178, 180, 182, 188, 191, 203-204, 210, 227-230, 233-236, 239, 241-242, 244-246, 250-251, 253-255, 259-261, 265-267, 270, 274-276, 280-284, 287, 304-306, 341, 343, 346, 350-361, 364, 366, 368, 422-423, 428, 432, 436, 467-468, 470, 486, 490, 506, 509-510, 517, 543-544, 549-553, 555-557, 561, 563-564, 568, 579, 585-586, 591-592, 594-595, 597-598, 601-602, 605, 607, 610-611, 613, 616, 620-621, 623, 625-627, 653, 666-668, 673, 694-695, 698-699, 702-703, 709, 713, 716, 740, 750, 752-758, 762, 773-775, 786, 794
+  --- line 44 ---
+     43: class _HttpStatusException extends HttpException {
+     44:   _HttpStatusException(this.statusCode, String message, {Uri? uri}) : super(message, uri: uri);
+     45:   final int statusCode;
+  --- line 56 ---
+     55: 
+     56: Map<String, dynamic> _decodeSocketEnvelope(String raw) {
+     57:   final decoded = jsonDecode(raw);
+  --- line 57 ---
+     56: Map<String, dynamic> _decodeSocketEnvelope(String raw) {
+     57:   final decoded = jsonDecode(raw);
+     58:   if (decoded is! Map) return <String, dynamic>{};
+  --- line 58 ---
+     57:   final decoded = jsonDecode(raw);
+     58:   if (decoded is! Map) return <String, dynamic>{};
+     59:   final parsed = Map<String, dynamic>.from(decoded);
+  --- line 59 ---
+     58:   if (decoded is! Map) return <String, dynamic>{};
+     59:   final parsed = Map<String, dynamic>.from(decoded);
+     60:   if (parsed['type'] == 'frame' && parsed['data'] is String) {
+  --- line 60 ---
+     59:   final parsed = Map<String, dynamic>.from(decoded);
+     60:   if (parsed['type'] == 'frame' && parsed['data'] is String) {
+     61:     parsed['bytes'] = Uint8List.fromList(base64Decode(parsed['data'] as String));
+  --- line 61 ---
+     60:   if (parsed['type'] == 'frame' && parsed['data'] is String) {
+     61:     parsed['bytes'] = Uint8List.fromList(base64Decode(parsed['data'] as String));
+     62:     parsed.remove('data');
+  --- line 62 ---
+     61:     parsed['bytes'] = Uint8List.fromList(base64Decode(parsed['data'] as String));
+     62:     parsed.remove('data');
+     63:   }
+  --- line 96 ---
+     95:   bool get isConnected => _socket?.readyState == WebSocket.open;
+     96:   Stream<Map<String, dynamic>> get events => _events.stream;
+     97: 
+  --- line 125 ---
+    124:       _handleSocketMessage,
+    125:       onError: (Object error, StackTrace stack) {
+    126:         _events.add({'type': 'connection_error', 'message': error.toString()});
+  --- line 126 ---
+    125:       onError: (Object error, StackTrace stack) {
+    126:         _events.add({'type': 'connection_error', 'message': error.toString()});
+    127:         _failPending(error);
+  --- line 127 ---
+    126:         _events.add({'type': 'connection_error', 'message': error.toString()});
+    127:         _failPending(error);
+    128:       },
+  (показаны первые 12 контекстов из 179 непокрытых строк)
+
+lib/screens/home_screen.dart: 150/260 (57.69%), missing=110
+  Lines: 42-44, 47-50, 53-55, 57, 60-63, 66-69, 72, 75-78, 80-83, 87, 90, 92-97, 100, 104-108, 110, 114-115, 124, 127, 129, 131, 140, 142, 171, 188, 288, 290, 292-293, 300-303, 307-309, 314-315, 338, 351, 406, 408, 410, 412-414, 417-420, 423-426, 428, 436, 439-442, 481-483, 486-488, 491-492, 494-497, 499-500, 502, 506-507, 561, 564-565, 579, 588
+  --- line 42 ---
+     41: 
+     42:   Future<void> _selectRole(int index) async {
+     43:     setState(() => _roleIndex = index);
+  --- line 43 ---
+     42:   Future<void> _selectRole(int index) async {
+     43:     setState(() => _roleIndex = index);
+     44:     await widget.storage.updateSettings(deviceRole: index == 1 ? 'host' : 'client');
+  --- line 44 ---
+     43:     setState(() => _roleIndex = index);
+     44:     await widget.storage.updateSettings(deviceRole: index == 1 ? 'host' : 'client');
+     45:   }
+  --- line 47 ---
+     46: 
+     47:   Future<void> _addProfile() async {
+     48:     final result = await showDialog<ProfileEditResult>(
+  --- line 48 ---
+     47:   Future<void> _addProfile() async {
+     48:     final result = await showDialog<ProfileEditResult>(
+     49:       context: context,
+  --- line 49 ---
+     48:     final result = await showDialog<ProfileEditResult>(
+     49:       context: context,
+     50:       builder: (_) => const ProfileEditorDialog(),
+  --- line 50 ---
+     49:       context: context,
+     50:       builder: (_) => const ProfileEditorDialog(),
+     51:     );
+  --- line 53 ---
+     52:     if (result == null) return;
+     53:     await widget.storage.saveProfile(result.profile);
+     54:     if (result.updateToken) {
+  --- line 54 ---
+     53:     await widget.storage.saveProfile(result.profile);
+     54:     if (result.updateToken) {
+     55:       await widget.storage.saveProfileToken(result.profile.id, result.token);
+  --- line 55 ---
+     54:     if (result.updateToken) {
+     55:       await widget.storage.saveProfileToken(result.profile.id, result.token);
+     56:     }
+  --- line 57 ---
+     56:     }
+     57:     if (mounted) _message('Профиль «${result.profile.name}» сохранён.');
+     58:   }
+  --- line 60 ---
+     59: 
+     60:   Future<void> _editProfile(ConnectionProfile profile) async {
+     61:     final result = await showDialog<ProfileEditResult>(
+  (показаны первые 12 контекстов из 110 непокрытых строк)
+
+lib/screens/mirror_screen.dart: 38/59 (64.41%), missing=21
+  Lines: 36-38, 41-43, 46, 48-52, 54-56, 58, 60, 64-65, 105, 110
+  --- line 36 ---
+     35: 
+     36:   Future<void> _copyCommand() async {
+     37:     await Clipboard.setData(ClipboardData(text: _command));
+  --- line 37 ---
+     36:   Future<void> _copyCommand() async {
+     37:     await Clipboard.setData(ClipboardData(text: _command));
+     38:     _message('Команда скопирована. Выполни её на компьютере, к которому подключён телефон через ADB.');
+  --- line 38 ---
+     37:     await Clipboard.setData(ClipboardData(text: _command));
+     38:     _message('Команда скопирована. Выполни её на компьютере, к которому подключён телефон через ADB.');
+     39:   }
+  --- line 41 ---
+     40: 
+     41:   Future<void> _run() async {
+     42:     if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) {
+  --- line 42 ---
+     41:   Future<void> _run() async {
+     42:     if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) {
+     43:       _message('Запусти scrcpy на Windows/Linux/macOS. На Android можно скопировать команду для принимающего ПК.');
+  --- line 43 ---
+     42:     if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) {
+     43:       _message('Запусти scrcpy на Windows/Linux/macOS. На Android можно скопировать команду для принимающего ПК.');
+     44:       return;
+  --- line 46 ---
+     45:     }
+     46:     setState(() => _busy = true);
+     47:     try {
+  --- line 48 ---
+     47:     try {
+     48:       final message = await ConnectionService.runScrcpy(
+     49:         maxSize: _size,
+  --- line 49 ---
+     48:       final message = await ConnectionService.runScrcpy(
+     49:         maxSize: _size,
+     50:         bitRateMbps: _bitrate,
+  --- line 50 ---
+     49:         maxSize: _size,
+     50:         bitRateMbps: _bitrate,
+     51:         fps: _fps,
+  --- line 51 ---
+     50:         bitRateMbps: _bitrate,
+     51:         fps: _fps,
+     52:         ipAddress: _ip.text.trim().isEmpty ? null : _ip.text.trim(),
+  --- line 52 ---
+     51:         fps: _fps,
+     52:         ipAddress: _ip.text.trim().isEmpty ? null : _ip.text.trim(),
+     53:       );
+  (показаны первые 12 контекстов из 21 непокрытых строк)
+
+lib/services/host_platform_bridge.dart: 60/82 (73.17%), missing=22
+  Lines: 7, 14, 31, 55-63, 65-66, 71-78
+  --- line 7 ---
+      6: class HydraScreenFrame {
+      7:   const HydraScreenFrame({required this.mimeType, required this.bytes});
+      8: 
+  --- line 14 ---
+     13: class HydraCaptureStatus {
+     14:   const HydraCaptureStatus({required this.active, this.message});
+     15: 
+  --- line 31 ---
+     30: class HostPlatformBridge {
+     31:   HostPlatformBridge._();
+     32: 
+  --- line 55 ---
+     54: 
+     55:   static Stream<HydraScreenFrame> get screenFrames => _frames
+     56:       .receiveBroadcastStream()
+  --- line 56 ---
+     55:   static Stream<HydraScreenFrame> get screenFrames => _frames
+     56:       .receiveBroadcastStream()
+     57:       .where((event) => event is Map)
+  --- line 57 ---
+     56:       .receiveBroadcastStream()
+     57:       .where((event) => event is Map)
+     58:       .map((event) {
+  --- line 58 ---
+     57:       .where((event) => event is Map)
+     58:       .map((event) {
+     59:         final map = Map<Object?, Object?>.from(event as Map);
+  --- line 59 ---
+     58:       .map((event) {
+     59:         final map = Map<Object?, Object?>.from(event as Map);
+     60:         final data = map['bytes'];
+  --- line 60 ---
+     59:         final map = Map<Object?, Object?>.from(event as Map);
+     60:         final data = map['bytes'];
+     61:         final mime = map['mime']?.toString() ?? 'image/jpeg';
+  --- line 61 ---
+     60:         final data = map['bytes'];
+     61:         final mime = map['mime']?.toString() ?? 'image/jpeg';
+     62:         if (data is Uint8List) {
+  --- line 62 ---
+     61:         final mime = map['mime']?.toString() ?? 'image/jpeg';
+     62:         if (data is Uint8List) {
+     63:           return HydraScreenFrame(mimeType: mime, bytes: data);
+  --- line 63 ---
+     62:         if (data is Uint8List) {
+     63:           return HydraScreenFrame(mimeType: mime, bytes: data);
+     64:         }
+  (показаны первые 12 контекстов из 22 непокрытых строк)
+
+lib/screens/game_screen.dart: 66/88 (75.00%), missing=22
+  Lines: 46-47, 56-57, 59, 61, 63-64, 66-67, 69, 71, 91, 94-95, 97, 101, 103, 105, 109-111
+  --- line 46 ---
+     45:     if (raw.isEmpty) return '';
+     46:     final parsed = Uri.tryParse(raw.contains('://') ? raw : 'https://$raw');
+     47:     return parsed != null && parsed.host.isNotEmpty ? parsed.host : raw;
+  --- line 47 ---
+     46:     final parsed = Uri.tryParse(raw.contains('://') ? raw : 'https://$raw');
+     47:     return parsed != null && parsed.host.isNotEmpty ? parsed.host : raw;
+     48:   }
+  --- line 56 ---
+     55:     }
+     56:     await Clipboard.setData(ClipboardData(text: host));
+     57:     setState(() => _busy = true);
+  --- line 57 ---
+     56:     await Clipboard.setData(ClipboardData(text: host));
+     57:     setState(() => _busy = true);
+     58:     try {
+  --- line 59 ---
+     58:     try {
+     59:       if (Platform.isAndroid) {
+     60:         const channel = MethodChannel('black_hydra/platform');
+  --- line 61 ---
+     60:         const channel = MethodChannel('black_hydra/platform');
+     61:         await channel.invokeMethod<void>('launchMoonlight');
+     62:       } else {
+  --- line 63 ---
+     62:       } else {
+     63:         final message = await ConnectionService.launchMoonlight();
+     64:         if (mounted) _message('$message Адрес хоста скопирован в буфер обмена.');
+  --- line 64 ---
+     63:         final message = await ConnectionService.launchMoonlight();
+     64:         if (mounted) _message('$message Адрес хоста скопирован в буфер обмена.');
+     65:       }
+  --- line 66 ---
+     65:       }
+     66:     } on PlatformException catch (error) {
+     67:       if (mounted) _message('${error.message ?? 'Не удалось открыть Moonlight.'} Адрес хоста уже скопирован.');
+  --- line 67 ---
+     66:     } on PlatformException catch (error) {
+     67:       if (mounted) _message('${error.message ?? 'Не удалось открыть Moonlight.'} Адрес хоста уже скопирован.');
+     68:     } on Object catch (error) {
+  --- line 69 ---
+     68:     } on Object catch (error) {
+     69:       if (mounted) _message('${error.toString()} Адрес хоста уже скопирован.');
+     70:     } finally {
+  --- line 71 ---
+     70:     } finally {
+     71:       if (mounted) setState(() => _busy = false);
+     72:     }
+  (показаны первые 12 контекстов из 22 непокрытых строк)
+
+lib/main.dart: 22/27 (81.48%), missing=5
+  Lines: 7-11
+  --- line 7 ---
+      6: 
+      7: Future<void> main() async {
+      8:   WidgetsFlutterBinding.ensureInitialized();
+  --- line 8 ---
+      7: Future<void> main() async {
+      8:   WidgetsFlutterBinding.ensureInitialized();
+      9:   final storage = AppStorage();
+  --- line 9 ---
+      8:   WidgetsFlutterBinding.ensureInitialized();
+      9:   final storage = AppStorage();
+     10:   await storage.initialize();
+  --- line 10 ---
+      9:   final storage = AppStorage();
+     10:   await storage.initialize();
+     11:   runApp(BlackHydraApp(storage: storage));
+  --- line 11 ---
+     10:   await storage.initialize();
+     11:   runApp(BlackHydraApp(storage: storage));
+     12: }
+
+lib/services/app_storage.dart: 115/132 (87.12%), missing=17
+  Lines: 65-66, 68-70, 72, 77-82, 85-87, 89-90
+  --- line 65 ---
+     64: 
+     65:   Future<Directory> _resolveDataDirectory() async {
+     66:     if (Platform.isAndroid) {
+  --- line 66 ---
+     65:   Future<Directory> _resolveDataDirectory() async {
+     66:     if (Platform.isAndroid) {
+     67:       try {
+  --- line 68 ---
+     67:       try {
+     68:         final path = await _platform.invokeMethod<String>('appDataDirectory');
+     69:         if (path != null && path.isNotEmpty) return Directory(path);
+  --- line 69 ---
+     68:         final path = await _platform.invokeMethod<String>('appDataDirectory');
+     69:         if (path != null && path.isNotEmpty) return Directory(path);
+     70:       } on PlatformException {
+  --- line 70 ---
+     69:         if (path != null && path.isNotEmpty) return Directory(path);
+     70:       } on PlatformException {
+     71:         // Fall through to the app-private HOME directory.
+  --- line 72 ---
+     71:         // Fall through to the app-private HOME directory.
+     72:       } on MissingPluginException {
+     73:         // Fall through to the app-private HOME directory.
+  --- line 77 ---
+     76: 
+     77:     if (Platform.isWindows) {
+     78:       final root = Platform.environment['APPDATA'] ??
+  --- line 78 ---
+     77:     if (Platform.isWindows) {
+     78:       final root = Platform.environment['APPDATA'] ??
+     79:           Platform.environment['LOCALAPPDATA'] ??
+  --- line 79 ---
+     78:       final root = Platform.environment['APPDATA'] ??
+     79:           Platform.environment['LOCALAPPDATA'] ??
+     80:           Platform.environment['USERPROFILE'] ??
+  --- line 80 ---
+     79:           Platform.environment['LOCALAPPDATA'] ??
+     80:           Platform.environment['USERPROFILE'] ??
+     81:           Directory.current.path;
+  --- line 81 ---
+     80:           Platform.environment['USERPROFILE'] ??
+     81:           Directory.current.path;
+     82:       return Directory('$root${Platform.pathSeparator}BLACK_HYDRA');
+  --- line 82 ---
+     81:           Directory.current.path;
+     82:       return Directory('$root${Platform.pathSeparator}BLACK_HYDRA');
+     83:     }
+  (показаны первые 12 контекстов из 17 непокрытых строк)
+
+lib/services/windows_native_input.dart: 35/40 (87.50%), missing=5
+  Lines: 36, 54, 56, 66, 68
+  --- line 36 ---
+     35: class HydraWindowsNativeInput {
+     36:   HydraWindowsNativeInput._();
+     37: 
+  --- line 54 ---
+     53:   /// Intended for a Windows-only integration test.
+     54:   @visibleForTesting
+     55:   static HydraWindowsNativeInputBindings validateNativeBindingsForTesting() {
+  --- line 56 ---
+     55:   static HydraWindowsNativeInputBindings validateNativeBindingsForTesting() {
+     56:     return _nativeBindings;
+     57:   }
+  --- line 66 ---
+     65: 
+     66:     final user32 = ffi.DynamicLibrary.open('user32.dll');
+     67: 
+  --- line 68 ---
+     67: 
+     68:     return HydraWindowsNativeInputBindings(
+     69:       mouseEvent: user32.lookupFunction<_MouseEventNative, _MouseEventDart>(
+
+lib/widgets/keyboard_panel.dart: 68/75 (90.67%), missing=7
+  Lines: 96-97, 109-110, 113, 179, 182
+  --- line 96 ---
+     95:     if (widget.autoFocus) {
+     96:       WidgetsBinding.instance.addPostFrameCallback((_) {
+     97:         if (mounted) _showNativeKeyboard();
+  --- line 97 ---
+     96:       WidgetsBinding.instance.addPostFrameCallback((_) {
+     97:         if (mounted) _showNativeKeyboard();
+     98:       });
+  --- line 109 ---
+    108: 
+    109:   void _showNativeKeyboard() {
+    110:     _textFocus.requestFocus();
+  --- line 110 ---
+    109:   void _showNativeKeyboard() {
+    110:     _textFocus.requestFocus();
+    111:     // The TextField owns a real platform TextInput connection. This explicit
+  --- line 113 ---
+    112:     // call is useful on mobile when the focus was acquired programmatically.
+    113:     unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+    114:   }
+  --- line 179 ---
+    178:                         if (!_sendingText && widget.latchedModifiers.isNotEmpty && value.runes.length == 1) {
+    179:                           unawaited(_sendText());
+    180:                         }
+  --- line 182 ---
+    181:                       },
+    182:                       onSubmitted: (_) => unawaited(_sendText()),
+    183:                       decoration: const InputDecoration(
+
+lib/screens/pin_gate.dart: 62/66 (93.94%), missing=4
+  Lines: 39, 103, 108, 118
+  --- line 39 ---
+     38:         if (_pin.text.trim().length < 6) {
+     39:           throw ArgumentError('Используй минимум 6 символов.');
+     40:         }
+  --- line 103 ---
+    102:                         autofocus: true,
+    103:                         onSubmitted: (_) => isSetup ? null : _submit(),
+    104:                         decoration: InputDecoration(
+  --- line 108 ---
+    107:                           suffixIcon: IconButton(
+    108:                             onPressed: () => setState(() => _obscure = !_obscure),
+    109:                             icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+  --- line 118 ---
+    117:                           obscureText: _obscure,
+    118:                           onSubmitted: (_) => _submit(),
+    119:                           decoration: const InputDecoration(
+
+lib/screens/profile_editor.dart: 88/93 (94.62%), missing=5
+  Lines: 79, 120, 140, 175, 192
+  --- line 79 ---
+     78:     } on Object catch (error) {
+     79:       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+     80:       return;
+  --- line 120 ---
+    119:                         selected: {_https},
+    120:                         onSelectionChanged: (value) => setState(() => _https = value.first),
+    121:                       ),
+  --- line 140 ---
+    139:                       if (uri.userInfo.isNotEmpty) return 'Не помещай пароль в URL.';
+    140:                     } on FormatException {
+    141:                       return 'Некорректный адрес.';
+  --- line 175 ---
+    174:                     suffixIcon: IconButton(
+    175:                       onPressed: () => setState(() => _showToken = !_showToken),
+    176:                       icon: Icon(_showToken ? Icons.visibility_off : Icons.visibility),
+  --- line 192 ---
+    191:                   value: _clearToken,
+    192:                   onChanged: (v) => setState(() => _clearToken = v ?? false),
+    193:                   title: const Text('Удалить сохранённый токен'),
+
+lib/models/connection_profile.dart: 45/45 (100.00%), missing=0
+lib/services/host_server_helpers.dart: 75/75 (100.00%), missing=0
+lib/widgets/hydra_brand.dart: 17/17 (100.00%), missing=0

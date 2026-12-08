@@ -1,0 +1,42 @@
+--- a/linux/runner/com.blackhydra.black_hydra.desktop
++++ b/linux/runner/com.blackhydra.black_hydra.desktop
+@@ -3,6 +3,7 @@
+ Name=BLACK HYDRA
+ Comment=Secure remote desktop node and client
+ Exec=black_hydra
++X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1
+ Icon=com.blackhydra.black_hydra
+ Terminal=false
+ Categories=Network;Utility;
+--- a/scripts/install-linux-user.sh
++++ b/scripts/install-linux-user.sh
+@@ -43,10 +43,26 @@
+ APP_EXEC="$APP_DIR/black_hydra"
+ APP_EXEC="${APP_EXEC//\\/\\\\}"
+ APP_EXEC="${APP_EXEC//\"/\\\"}"
+-awk -v exec_path="$APP_EXEC" '
+-  /^Exec=/ { print "Exec=\"" exec_path "\""; replaced=1; next }
++# KWin grants the unstable native screencast protocol only when the desktop
++# entry advertises it and Exec resolves to this exact installed executable.
++# Keep this permission in the installer output even when an older bundle is used.
++KWIN_WAYLAND_INTERFACES="zkde_screencast_unstable_v1"
++awk -v exec_path="$APP_EXEC" -v kwin_interfaces="$KWIN_WAYLAND_INTERFACES" '
++  /^Exec=/ {
++    print "Exec=\"" exec_path "\""
++    exec_done=1
++    next
++  }
++  /^X-KDE-Wayland-Interfaces=/ {
++    if (!kwin_done) print "X-KDE-Wayland-Interfaces=" kwin_interfaces
++    kwin_done=1
++    next
++  }
+   { print }
+-  END { if (!replaced) { print "Exec=\"" exec_path "\"" } }
++  END {
++    if (!exec_done) print "Exec=\"" exec_path "\""
++    if (!kwin_done) print "X-KDE-Wayland-Interfaces=" kwin_interfaces
++  }
+ ' "$DESKTOP_SOURCE" > "$DESKTOP_DIR/$APP_ID.desktop"
+ 
+ if [[ -f "$CAPTURE_DESKTOP_SOURCE" ]]; then
