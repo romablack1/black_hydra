@@ -725,9 +725,20 @@ struct KdeRemoteDesktopEis::Impl {
     if (!WaitRequest("CreateSession",
         g_variant_new("(@a{sv})", g_variant_builder_end(&create_options)),
         &create_results, error)) return false;
+    // xdg-desktop-portal historically returned session_handle as a string
+    // ("s") even though it contains a D-Bus object path. Newer implementations
+    // may expose the proper object-path type ("o"). Accept both wire formats,
+    // but never trust a malformed path from the portal.
     const gchar* session = nullptr;
-    const bool got_session = g_variant_lookup(create_results, "session_handle", "o", &session);
-    if (got_session && session) session_handle = session;
+    bool got_session =
+        g_variant_lookup(create_results, "session_handle", "&o", &session);
+    if (!got_session) {
+      got_session =
+          g_variant_lookup(create_results, "session_handle", "&s", &session);
+    }
+    const bool valid_session =
+        got_session && session && g_variant_is_object_path(session);
+    if (valid_session) session_handle = session;
     g_variant_unref(create_results);
     if (IsStopping()) {
       g_set_error(error, G_IO_ERROR, G_IO_ERROR_CANCELLED,
@@ -736,7 +747,7 @@ struct KdeRemoteDesktopEis::Impl {
     }
     if (session_handle.empty()) {
       g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
-                  "CreateSession response has no session_handle");
+                  "CreateSession response has no valid session_handle (expected object path o or legacy string s)");
       return false;
     }
 
