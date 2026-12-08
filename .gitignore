@@ -51,3 +51,7 @@ reports/
 **/id_ed25519*
 **/credentials.json
 **/*service-account*.json
+
+# Generated analysis, test and coverage output
+audit_reports/
+coverage/

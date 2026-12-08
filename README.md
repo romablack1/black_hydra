@@ -1,32 +1,92 @@
-# BLACK HYDRA 1.2.4+35
+<!-- BLACK HYDRA project overview -->
+<p align="center">
+  <img src="assets/brand/black_hydra_logo.png" alt="BLACK HYDRA" width="460">
+</p>
 
-Cross-platform Flutter remote desktop client/host. The application shell has two modes only: **Client** (the former Remote Control screen, now Home) and **Server**. The old dashboard, saved-connections page and tools page are no longer in the primary navigation. Their source modules remain available but are not exposed as top-level destinations.
+<h1 align="center">BLACK HYDRA</h1>
+<p align="center">
+  Безопасный кроссплатформенный клиент и HOST для удалённого доступа к собственному компьютеру.
+</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.2.4%2B39-7c3aed" alt="Version 1.2.4+39">
+  <img src="https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white" alt="Flutter 3.50+">
+  <img src="https://img.shields.io/badge/Dart-3.14%2B-0175C2?logo=dart&logoColor=white" alt="Dart 3.14+">
+  <img src="https://img.shields.io/badge/status-active%20development-orange" alt="Active development">
+</p>
 
-The client keeps the authenticated WebSocket control channel, trickle-ICE WebRTC negotiation, a 720p60 low-latency target profile (Linux now sends the legacy native capture constraints expected by flutter_webrtc 1.7.0), a one-second JPEG compatibility-preview scheduler, resumable file transfers, clipboard, keyboard and terminal. The paperclip is available from the remote-screen toolbar and Files tab on all five target platforms: Android/iOS use the native document picker; Linux/Windows/macOS use `file_picker 8.3.7`. Drag-and-drop uses the compatible `desktop_drop 0.8.4` API on Linux/Windows/macOS and Android preview; iOS keeps the native picker. Existing PCM audio paths are preserved with their documented platform restrictions. These are configuration targets, not guaranteed end-to-end latency or FPS.
+BLACK HYDRA — приложение на Flutter для подключения к своему компьютеру с другого устройства. В проекте есть два основных режима: **CLIENT** для подключения и **HOST** для предоставления удалённого доступа. Серверная часть встроена в приложение; отдельный обязательный облачный сервер не требуется.
 
-## Linux/KDE note
+> **Статус проекта:** активная разработка. Номер версии в `pubspec.yaml` — `1.2.4+39`. Некоторые нативные сценарии, особенно захват экрана и ввод в KDE Plasma Wayland, продолжают проходить интеграционную и end-to-end проверку. Наличие исходников или успешная компиляция не означает, что каждая функция уже проверена на каждом устройстве.
 
-The Linux runner is single-instance and the CMake bundle includes its KDE desktop metadata. Install with `scripts/install-linux-user.sh` and launch **BLACK HYDRA** from the KDE application menu for the correct portal app identity. Persistent XDG ScreenCast restore and Direct/libei input on Wayland are not implemented yet; see [the portal/video status](docs/PORTAL_DIRECT_AND_VIDEO_1.2.4+35_RU.md).
+## Возможности
 
-## Platforms
+- **Удалённое управление:** клавиатура, указатель и платформенные способы ввода; на Android используются системные Accessibility-разрешения, на Linux Wayland — отдельная интеграция KDE RemoteDesktop/EIS.
+- **Экран:** WebRTC LIVE-сеанс и JPEG preview как совместимый резервный канал. Реальная частота кадров и задержка зависят от устройства, сети и доступности нативного backend.
+- **Файлы:** передача с возобновлением после сетевого обрыва, потоковая обработка больших файлов и HTTP Range для скачивания.
+- **Буфер обмена и инструменты:** функции зависят от платформы и выданных пользователем разрешений.
+- **Аудио:** отдельный PCM-путь для поддерживаемых сценариев; ограничения платформ описаны в документации.
+- **Защита:** авторизованные подключения, токены, PIN и локальное AES-256-GCM-хранилище для защищённых данных.
 
-Android, Linux, Windows, macOS and iOS source directories are retained. The presence of a platform folder does not mean every feature has been end-to-end verified on that platform.
+## Платформы
 
-## Documentation
+| Платформа | Состояние |
+|---|---|
+| Android | Исходники и нативные сервисы в проекте; MediaProjection и Accessibility требуют явного разрешения пользователя |
+| Linux | Desktop-сборка; отдельная работа над KDE Plasma Wayland / KWin Screencast / EIS |
+| Windows | Исходники и PowerShell-скрипты сборки; сборка выполняется на Windows с соответствующим toolchain |
+| macOS | Исходники и шаблоны сохранены; необходимы macOS и Xcode |
+| iOS | Исходники и шаблоны сохранены; необходимы macOS, Xcode, подпись и проверка на реальном устройстве |
 
-- [Client/server refocus](docs/CLIENT_SERVER_REFOCUS_1.2.4+27_RU.md)
-- [UI regression fixes +29](docs/CLIENT_SERVER_TEST_FIXES_1.2.4+29_RU.md)
-- [Connection error deduplication +30](docs/CLIENT_SERVER_TEST_FIXES_1.2.4+30_RU.md)
-- [Low-latency streaming +32](docs/LOW_LATENCY_STREAMING_1.2.4+32_RU.md)
-- [Linux portal, Direct and actual video FPS status +35](docs/PORTAL_DIRECT_AND_VIDEO_1.2.4+35_RU.md)
-- [Dependency compatibility and drag-and-drop +34](docs/DEPENDENCY_FIX_1.2.4+34_RU.md)
-- [Architecture](docs/ARCHITECTURE_RU.md)
-- [Build](docs/BUILD_RU.md)
-- [Security](docs/SECURITY_RU.md)
-- [Host mode](docs/HOST_MODE_RU.md)
-- [Audio streaming status](docs/AUDIO_STREAMING_STATUS_RU.md)
-- [Large file transfer](docs/LARGE_FILE_TRANSFER_RU.md)
+Папка платформы в репозитории означает наличие исходной реализации или шаблона, но не гарантирует полную функциональную совместимость и end-to-end тестирование всех возможностей.
 
-## Quick start
+## Быстрый старт
 
-Run `flutter pub get`, then `flutter analyze` and `flutter test --no-pub --concurrency=1`. Build Linux/Android on the corresponding toolchain; build Windows on Windows. Real-device tests are required for video, audio, input latency and WAN connectivity.
+Требования: **Flutter 3.50+** и **Dart 3.14+**. Нативные зависимости для конкретной ОС перечислены в [руководстве по сборке](docs/BUILD_RU.md).
+
+Из корня репозитория:
+
+```bash
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test --no-pub --concurrency=1
+```
+
+Сборка Linux:
+
+```bash
+bash scripts/build-linux.sh
+```
+
+Сборка Android APK:
+
+```bash
+bash scripts/build-android.sh
+```
+
+Для Windows, macOS и iOS используй соответствующие инструкции и скрипты в `scripts/`. Нативные разрешения, WebRTC, звук, ввод и сетевое подключение необходимо отдельно проверять на целевых ОС и физических устройствах.
+
+## Документация
+
+- [Архитектура](docs/ARCHITECTURE_RU.md)
+- [Сборка и платформы](docs/BUILD_RU.md)
+- [Безопасность](docs/SECURITY_RU.md)
+- [Режим HOST](docs/HOST_MODE_RU.md)
+- [Сетевые диагностика и подключение](docs/NETWORK_DIAGNOSTICS_RU.md)
+- [Аудиопоток](docs/AUDIO_STREAMING_STATUS_RU.md)
+- [Передача больших файлов](docs/LARGE_FILE_TRANSFER_RU.md)
+- [Разрешения KDE Wayland](docs/KWIN_WAYLAND_PERMISSION_SETUP_RU.md)
+- [Текущий статус разработки 1.2.4+39](AI_HANDOFF/CURRENT_STATUS_RU_20261208.md)
+- [История версий](docs/changelog/)
+
+## Важные замечания по безопасности
+
+- Встроенный HOST не заменяет TLS reverse proxy. Для доступа через Интернет используй HTTPS/WSS через настроенный reverse proxy или доверенную VPN-сеть.
+- Не публикуй внутренний HTTP-порт HOST напрямую и не открывай служебные порты без необходимости.
+- Не добавляй в Git токены, PIN, приватные ключи, файлы `.env` и персональные конфигурации.
+- Системные разрешения Android, KDE и других ОС выдаются владельцем устройства; приложение не должно обходить эти механизмы.
+
+## English
+
+**BLACK HYDRA** is an actively developed Flutter remote-access application with CLIENT and HOST modes. It combines authenticated WebSocket control, WebRTC with a JPEG compatibility preview, resumable file transfer, platform-specific input, clipboard utilities and protected local storage.
+
+Target platforms: Android, Linux, Windows, macOS and iOS. Platform source availability does not imply that every feature has been verified end to end. KDE Plasma Wayland capture and EIS input are still under integration validation. See the documentation above for build instructions, security notes and the current development status.

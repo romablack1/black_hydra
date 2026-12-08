@@ -1,8 +1,0 @@
-BLACK HYDRA MASTER TEST AUDIT RESULT
-Date: 2026-12-02T18:42:34+03:00
-Full Flutter regression: PASS
-Coverage audit: PASS
-Whitespace/diff check: PASS
-Native Windows/Android/macOS/iOS acceptance tests: NOT RUN by this Linux Dart runner
-See /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_master/20261202_184214/coverage/coverage-audit.md
-Full test log: /home/romablack1/BLACK_HYDRA_ROUND2_BUILD/audit_reports/test_master/20261202_184214/test-full.log
