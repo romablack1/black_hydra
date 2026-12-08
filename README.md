@@ -51,19 +51,17 @@ flutter analyze --no-fatal-infos
 flutter test --no-pub --concurrency=1
 ```
 
-Сборка Linux:
+Собрать платформы, доступные на текущем компьютере, одной командой:
 
 ```bash
-bash scripts/build-linux.sh
+bash scripts/build-all-platforms.sh
 ```
 
-Сборка Android APK:
+На CachyOS/Linux это собирает Linux x64 и Android APK/AAB. Результаты сохраняются в `dist/BLACK_HYDRA_<version>/`.
 
-```bash
-bash scripts/build-android.sh
-```
+Полная сборка Linux, Android, Windows, macOS и iOS запускается через **GitHub → Actions → Build all platforms → Run workflow**. Jobs независимы: ошибка одной платформы не отменяет сборки остальных. Apple-пакеты unsigned: macOS — ZIP с `.app`, iOS — ZIP с `Runner.app`, не installable IPA. Подробности — в [руководстве по сборке](docs/BUILD_RU.md).
 
-Для Windows, macOS и iOS используй соответствующие инструкции и скрипты в `scripts/`. Нативные разрешения, WebRTC, звук, ввод и сетевое подключение необходимо отдельно проверять на целевых ОС и физических устройствах.
+Нативные разрешения, WebRTC, звук, ввод и сетевое подключение необходимо отдельно проверять на целевых ОС и физических устройствах.
 
 ## Документация
 
