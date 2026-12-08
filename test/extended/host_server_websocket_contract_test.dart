@@ -412,6 +412,10 @@ void main() {
       () async {
         if (!Platform.isLinux) return;
 
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        addTearDown(() {
+          debugDefaultTargetPlatformOverride = null;
+        });
         await host.setScreenCaptureEnabled(true);
 
         final firstSocket = await connect();
@@ -600,7 +604,10 @@ void main() {
 
       final reply = await response;
       expect(reply['accepted'], isFalse);
-      expect(reply['note'], contains('Android Accessibility'));
+      expect(
+        reply['note'],
+        'Remote touch injection is not available on this platform.',
+      );
     });
   });
 }
