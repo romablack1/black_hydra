@@ -157,10 +157,12 @@ class HydraWindowsNativeInput {
       screenHeight: height,
       normalizedX: ((clampedX / (width - 1).clamp(1, width)) * 1000000)
           .round()
-          .clamp(0, 1000000),
+          .clamp(0, 1000000)
+          .toInt(),
       normalizedY: ((clampedY / (height - 1).clamp(1, height)) * 1000000)
           .round()
-          .clamp(0, 1000000),
+          .clamp(0, 1000000)
+          .toInt(),
       visible: visible,
     );
   }
@@ -185,6 +187,18 @@ class HydraWindowsNativeInput {
     final x = (normalizedX / 1000000 * (width - 1)).round();
     final y = (normalizedY / 1000000 * (height - 1)).round();
     moveMouseAbsolute(x, y);
+  }
+
+  /// Converts normalized trackpad deltas to physical display pixels. The
+  /// mobile client normalizes its movement against the rendered remote surface,
+  /// so 1% of the phone preview equals 1% of the Windows desktop.
+  static void moveMouseRelativeNormalized(int normalizedDx, int normalizedDy) {
+    final (width, height) = getPrimaryScreenSize();
+    final dx = (normalizedDx.clamp(-1000000, 1000000) / 1000000 * width)
+        .round();
+    final dy = (normalizedDy.clamp(-1000000, 1000000) / 1000000 * height)
+        .round();
+    moveMouseRelativePrecise(dx, dy);
   }
 
   /// Relative trackpad movement is applied as an exact physical-pixel delta.
