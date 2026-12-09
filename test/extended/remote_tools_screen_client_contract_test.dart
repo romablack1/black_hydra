@@ -1050,6 +1050,19 @@ void main() {
 
         expect(move['dx'], 44);
         expect(move['dy'], 22);
+        final surfaceSize = tester.getSize(surface);
+        expect(
+          move['normalizedDx'],
+          (44 / surfaceSize.width * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+        );
+        expect(
+          move['normalizedDy'],
+          (22 / surfaceSize.height * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+        );
       },
     );
 
