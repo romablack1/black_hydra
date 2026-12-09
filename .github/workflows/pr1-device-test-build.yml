@@ -1,0 +1,160 @@
+name: PR1 device test builds
+
+on:
+  push:
+    branches:
+      - test/build-pr1-linux-android
+
+permissions:
+  contents: read
+
+concurrency:
+  group: black-hydra-pr1-device-test-build
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x86_64 test bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config meson git curl \
+            liblzma-dev libgtk-3-dev libglib2.0-dev \
+            libpulse-dev libpipewire-0.3-dev \
+            libwayland-dev libwayland-bin wayland-protocols \
+            libxkbcommon-dev libevdev-dev
+
+      - name: Build and install libei 1.6.0
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/libei-1.6.0"
+          BUILD_DIR="$RUNNER_TEMP/libei-build"
+          curl --fail --location --retry 3 \
+            https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz \
+            --output "$RUNNER_TEMP/libei-1.6.0.tar.gz"
+          mkdir -p "$SOURCE_DIR"
+          tar -xzf "$RUNNER_TEMP/libei-1.6.0.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
+          meson setup "$BUILD_DIR" "$SOURCE_DIR" \
+            --prefix=/usr/local --buildtype=release \
+            -Dtests=disabled -Dlibei=enabled -Dlibeis=disabled -Dliboeffis=disabled
+          meson compile -C "$BUILD_DIR"
+          sudo meson install -C "$BUILD_DIR"
+          MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          PKG_DIR="/usr/local/lib/$MULTIARCH/pkgconfig"
+          export PKG_CONFIG_PATH="$PKG_DIR:/usr/local/lib/pkgconfig"
+          sudo ldconfig
+          test "$(pkg-config --modversion libei-1.0)" = "1.6.0"
+          HEADER=/usr/local/include/libei-1.0/libei.h
+          grep -q 'EI_DEVICE_CAP_TEXT' "$HEADER"
+          grep -q 'ei_device_text_utf8' "$HEADER"
+          grep -q 'ei_touch_cancel' "$HEADER"
+          grep -q 'ei_disconnect' "$HEADER"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Test Direct, cursor and stream profiles
+        run: |
+          flutter test test/kde_remote_desktop_input_test.dart \
+            test/extended/remote_tools_screen_client_contract_test.dart \
+            test/remote_stream_profile_test.dart --reporter expanded
+
+      - name: Build Linux release
+        run: flutter build linux --release --no-pub
+
+      - name: Package Linux test bundle
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          VERSION="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '"' | tr -d "'")"
+          printf -v ARCHIVE 'BLACK_HYDRA_%s_linux_x64_PR1_TEST.tar.gz' "$VERSION"
+          mkdir -p dist
+          tar -czf "dist/$ARCHIVE" -C build/linux/x64/release/bundle .
+          (cd dist && sha256sum "$ARCHIVE" > "$ARCHIVE.sha256")
+          cp pubspec.yaml dist/pubspec.yaml
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BLACK_HYDRA-PR1-linux-x64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android APK and AAB test builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android API 37 SDK preview
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          AVAILABLE="$("$SDKMANAGER" --list --channel=3)"
+          if grep -Eq 'platforms;android-37\.0[[:space:]]*\|' <<< "$AVAILABLE"; then
+            PLATFORM="platforms;android-37.0"
+          elif grep -Eq 'platforms;android-37[[:space:]]*\|' <<< "$AVAILABLE"; then
+            PLATFORM="platforms;android-37"
+          else
+            echo "Android API 37 package not found."
+            exit 1
+          fi
+          "$SDKMANAGER" --channel=3 "$PLATFORM" "build-tools;37.0.0"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Test remote screen and stream profiles
+        run: |
+          flutter test test/extended/remote_tools_screen_client_contract_test.dart \
+            test/remote_stream_profile_test.dart --reporter expanded
+
+      - name: Build Android APK and AAB
+        run: |
+          flutter build apk --release --no-pub
+          flutter build appbundle --release --no-pub
+
+      - name: Package Android test builds
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          VERSION="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '"' | tr -d "'")"
+          printf -v APK 'BLACK_HYDRA_%s_android_PR1_TEST.apk' "$VERSION"
+          printf -v AAB 'BLACK_HYDRA_%s_android_PR1_TEST.aab' "$VERSION"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/$APK"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/$AAB"
+          (cd dist && sha256sum "$APK" "$AAB" > SHA256SUMS)
+          cp pubspec.yaml dist/pubspec.yaml
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BLACK_HYDRA-PR1-android
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
