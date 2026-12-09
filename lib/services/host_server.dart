@@ -1698,7 +1698,14 @@ class HydraHostServer extends ChangeNotifier {
           final dy = ((message['dy'] as num?)?.toInt() ?? 0)
               .clamp(-2000, 2000)
               .toInt();
-          final result = await _moveMouse(dx, dy);
+          final normalizedDx = (message['normalizedDx'] as num?)?.toInt();
+          final normalizedDy = (message['normalizedDy'] as num?)?.toInt();
+          final result = await _moveMouse(
+            dx,
+            dy,
+            normalizedDx: normalizedDx,
+            normalizedDy: normalizedDy,
+          );
           if (requestId != null) {
             _reply(socket, requestId, {
               'type': 'ack',
@@ -3310,7 +3317,12 @@ if (result !== 0) throw new Error('CGWarpMouseCursorPosition failed: ' + result)
     );
   }
 
-  Future<_CommandResult> _moveMouse(int dx, int dy) async {
+  Future<_CommandResult> _moveMouse(
+    int dx,
+    int dy, {
+    int? normalizedDx,
+    int? normalizedDy,
+  }) async {
     if (Platform.isLinux) {
       if (_remoteDesktopInput.active &&
           (Platform.environment['WAYLAND_DISPLAY']?.isNotEmpty ?? false)) {
@@ -3333,7 +3345,18 @@ if (result !== 0) throw new Error('CGWarpMouseCursorPosition failed: ' + result)
     }
     if (Platform.isWindows) {
       try {
-        HydraWindowsNativeInput.moveMouseRelativePrecise(dx, dy);
+        final validNormalized = normalizedDx != null &&
+            normalizedDy != null &&
+            normalizedDx.abs() <= 1000000 &&
+            normalizedDy.abs() <= 1000000;
+        if (validNormalized) {
+          HydraWindowsNativeInput.moveMouseRelativeNormalized(
+            normalizedDx,
+            normalizedDy,
+          );
+        } else {
+          HydraWindowsNativeInput.moveMouseRelativePrecise(dx, dy);
+        }
         return const _CommandResult(
           true,
           'Относительное движение применено точно в физических пикселях Windows.',
