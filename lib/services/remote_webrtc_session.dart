@@ -263,11 +263,12 @@ class HydraWebRtcSession {
           'frameRate': <String, dynamic>{'ideal': frameRate, 'max': frameRate},
           'width': <String, dynamic>{'ideal': width},
           'height': <String, dynamic>{'ideal': height},
-          if (Platform.isLinux)
-            'blackHydraCursorMode':
-                (Platform.environment['BLACK_HYDRA_CURSOR_MODE'] == 'embedded'
-                    ? 'embedded'
-                    : cursorMode),
+          if (Platform.isLinux) 'blackHydraCursorMode': cursorMode,
+          // The client renders the cursor from authoritative host metadata.
+          // Keep the OS pointer out of the video frame to avoid a doubled cursor.
+          if (Platform.isLinux && cursorMode == 'hidden') 'cursor': 'never',
+          if (Platform.isWindows && cursorMode != 'embedded')
+            'cursor': 'never',
           // flutter_webrtc 1.7.0's Linux getDisplayMedia implementation
           // defaults its native desktop capturer to 30 FPS and only reads
           // video.mandatory.frameRate. Keep ideal/max for modern platform

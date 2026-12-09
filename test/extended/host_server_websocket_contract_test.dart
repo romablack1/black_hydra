@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:black_hydra/services/host_server.dart';
 import 'package:black_hydra/services/host_system_audio_capture.dart';
 import 'package:black_hydra/services/host_microphone_playback.dart';
+import 'package:black_hydra/services/remote_webrtc_session.dart';
 
 class _HydraRealWebSocketBinding extends AutomatedTestWidgetsFlutterBinding {
   @override
@@ -39,6 +40,48 @@ class _FakeHydraRemoteMicrophoneSink implements HydraRemoteMicrophoneSink {
   @override
   Future<void> stop() async {
     _running = false;
+  }
+}
+
+class _ControlledHydraWebRtcSession extends HydraWebRtcSession {
+  _ControlledHydraWebRtcSession({required this.blockClose});
+
+  final bool blockClose;
+  final Completer<void> closeStarted = Completer<void>();
+  final Completer<void> _allowClose = Completer<void>();
+  int closeCalls = 0;
+  bool captureStarted = false;
+
+  void allowClose() {
+    if (!_allowClose.isCompleted) _allowClose.complete();
+  }
+
+  @override
+  Future<void> startHostCapture({
+    List<Map<String, dynamic>> iceServers = const <Map<String, dynamic>>[],
+    int frameRate = 60,
+    int width = 1280,
+    int height = 720,
+    int maxBitrate = 8000000,
+    bool adaptive = false,
+    String cursorMode = 'metadata',
+  }) async {
+    captureStarted = true;
+  }
+
+  @override
+  Future<String> createOffer() async =>
+      jsonEncode(<String, dynamic>{'type': 'offer', 'sdp': 'fake-offer'});
+
+  @override
+  Future<void> markLocalDescriptionSignaled() async {}
+
+  @override
+  Future<void> close() async {
+    closeCalls++;
+    if (!closeStarted.isCompleted) closeStarted.complete();
+    if (blockClose) await _allowClose.future;
+    captureStarted = false;
   }
 }
 
@@ -78,20 +121,32 @@ void main() {
     late HydraHostServer host;
     late _FakeHydraSystemAudioCapture audioCapture;
     late _FakeHydraRemoteMicrophoneSink microphonePlayback;
+    late List<_ControlledHydraWebRtcSession> webRtcSessions;
 
     setUp(() async {
       drop = await Directory.systemTemp.createTemp('black-hydra-ws-contract-');
       audioCapture = _FakeHydraSystemAudioCapture();
       microphonePlayback = _FakeHydraRemoteMicrophoneSink();
+      webRtcSessions = <_ControlledHydraWebRtcSession>[];
       host = HydraHostServer(
         dropDirectory: drop,
         systemAudioCapture: audioCapture,
         remoteMicrophonePlayback: microphonePlayback,
+        webrtcSessionFactory: () {
+          final session = _ControlledHydraWebRtcSession(
+            blockClose: webRtcSessions.isEmpty,
+          );
+          webRtcSessions.add(session);
+          return session;
+        },
       );
       await host.start(port: 0, allowLan: false);
     });
 
     tearDown(() async {
+      for (final session in webRtcSessions) {
+        session.allowClose();
+      }
       await host.stop();
       host.dispose();
       if (await drop.exists()) {
@@ -351,6 +406,110 @@ void main() {
       expect(host.remoteMicrophoneActive, isFalse);
     });
 
+
+    test(
+      'new WebRTC start waits until disconnected HOST capture has fully closed',
+      () async {
+        if (!Platform.isLinux) return;
+
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        addTearDown(() {
+          debugDefaultTargetPlatformOverride = null;
+        });
+        await host.setScreenCaptureEnabled(true);
+
+        final firstSocket = await connect();
+        final firstEvents = StreamController<Map<String, dynamic>>.broadcast(
+          sync: true,
+        );
+        final firstSubscription = firstSocket.listen((dynamic raw) {
+          if (raw is String) {
+            firstEvents.add(jsonDecode(raw) as Map<String, dynamic>);
+          }
+        });
+        addTearDown(firstSubscription.cancel);
+        addTearDown(firstEvents.close);
+
+        final firstOffer = firstEvents.stream
+            .firstWhere((event) => event['type'] == 'webrtc_offer')
+            .timeout(const Duration(seconds: 4));
+        final firstAck = firstEvents.stream
+            .firstWhere((event) => event['replyTo'] == 'first-live-start')
+            .timeout(const Duration(seconds: 4));
+        firstSocket.add(
+          jsonEncode(<String, Object?>{
+            'type': 'webrtc_start',
+            'requestId': 'first-live-start',
+            'preset': 'smooth',
+            'cursorMode': 'metadata',
+          }),
+        );
+        await firstOffer;
+        await firstAck;
+        expect(webRtcSessions, hasLength(1));
+        expect(webRtcSessions.single.captureStarted, isTrue);
+
+        await firstSocket.close();
+        await webRtcSessions.single.closeStarted.future.timeout(
+          const Duration(seconds: 4),
+        );
+
+        final secondSocket = await connect();
+        final secondEvents = StreamController<Map<String, dynamic>>.broadcast(
+          sync: true,
+        );
+        final secondReceived = <Map<String, dynamic>>[];
+        final secondSubscription = secondSocket.listen((dynamic raw) {
+          if (raw is String) {
+            final event = jsonDecode(raw) as Map<String, dynamic>;
+            secondReceived.add(event);
+            secondEvents.add(event);
+          }
+        });
+        addTearDown(secondSubscription.cancel);
+        addTearDown(secondEvents.close);
+
+        secondSocket.add(
+          jsonEncode(<String, Object?>{
+            'type': 'webrtc_start',
+            'requestId': 'second-live-start',
+            'preset': 'smooth',
+            'cursorMode': 'metadata',
+          }),
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(
+          webRtcSessions,
+          hasLength(1),
+          reason:
+              'HOST must not construct a second capture while the old close() is pending.',
+        );
+        expect(
+          secondReceived.where((event) => event['type'] == 'webrtc_offer'),
+          isEmpty,
+          reason:
+              'A new SDP offer must not be sent before KWin/PipeWire teardown finishes.',
+        );
+        expect(webRtcSessions.single.captureStarted, isTrue);
+
+        final secondOffer = secondEvents.stream
+            .firstWhere((event) => event['type'] == 'webrtc_offer')
+            .timeout(const Duration(seconds: 4));
+        final secondAck = secondEvents.stream
+            .firstWhere((event) => event['replyTo'] == 'second-live-start')
+            .timeout(const Duration(seconds: 4));
+        webRtcSessions.single.allowClose();
+
+        await secondOffer;
+        await secondAck;
+
+        expect(webRtcSessions, hasLength(2));
+        expect(webRtcSessions.last.captureStarted, isTrue);
+        expect(webRtcSessions.first.closeCalls, 1);
+      },
+    );
+
     test('ping receives a correlated pong reply', () async {
       final socket = await connect();
       addTearDown(socket.close);
@@ -449,7 +608,10 @@ void main() {
 
       final reply = await response;
       expect(reply['accepted'], isFalse);
-      expect(reply['note'], contains('Android Accessibility'));
+      expect(
+        reply['note'],
+        'Remote touch injection is not available on this platform.',
+      );
     });
   });
 }

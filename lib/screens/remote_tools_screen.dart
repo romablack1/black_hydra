@@ -136,6 +136,14 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   Map<String, dynamic>? _pendingTelemetry;
   Timer? _eventBatchTimer;
   int _frameGeneration = 0;
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
+  bool _reconnectInProgress = false;
+  bool _manualDisconnecting = false;
+  Timer? _liveRetryTimer;
+  int _liveRetryAttempts = 0;
+  bool _liveRetryInProgress = false;
+  bool _fullscreenViewerOpen = false;
   final ValueNotifier<Uint8List?> _remoteScreenFrame =
       ValueNotifier<Uint8List?>(null);
   final ValueNotifier<_RemoteCursorState?> _remoteCursor =
@@ -150,8 +158,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   bool _webrtcNegotiating = false;
   bool _webrtcVideoReady = false;
   RemoteStreamProfile _streamProfile = RemoteStreamProfile.smooth;
-  bool _autoStartLive = false;
-  bool _embedCursorInVideo = true;
   bool _activeCursorEmbedded = false;
   Timer? _webrtcStatsTimer;
   String _webrtcStatsLine = '';
@@ -167,6 +173,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   String _webrtcStatus =
       'Ожидаем разрешение захвата экрана на HOST и WebRTC-соединение.';
   bool _audioListening = false;
+  bool _audioStartInProgress = false;
+  int _audioGeneration = 0;
   bool _audioHostAllowed = false;
   double _audioVolume = 0.8;
   String _audioStatus = 'Ожидание разрешения со стороны HOST.';
@@ -195,6 +203,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   Timer? _trackpadMoveTimer;
   int _pendingMouseDx = 0;
   int _pendingMouseDy = 0;
+  Size? _pendingTrackpadSurfaceSize;
   int _remoteScreenWidth = 0;
   int _remoteScreenHeight = 0;
   Timer? _directMoveTimer;
@@ -224,6 +233,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       );
     };
     _webrtcSession.onFirstFrameRendered = () {
+      _liveRetryAttempts = 0;
+      _liveRetryTimer?.cancel();
+      _liveRetryTimer = null;
       final activeClient = _client;
       if (activeClient == null || !activeClient.isConnected) return;
       unawaited(
@@ -259,9 +271,18 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         if (hasVideo || terminal) _webrtcNegotiating = false;
       });
       if (hasVideo) {
+        _liveRetryAttempts = 0;
+        _liveRetryTimer?.cancel();
+        _liveRetryTimer = null;
         _startWebRtcStatsPolling();
       } else {
         _stopWebRtcStatsPolling();
+        if (terminal &&
+            _connected &&
+            !_cursorModeSwitchInProgress &&
+            !_liveRetryInProgress) {
+          _scheduleLiveRetry();
+        }
       }
     };
     _isLoadingFiles = true;
@@ -274,10 +295,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       if (settings != null && mounted) {
         setState(() {
           _streamProfile = RemoteStreamProfile.fromWire(settings['profile']);
-          _autoStartLive = settings['autoStartLive'] == true;
-          _embedCursorInVideo = settings['embedCursorInVideo'] is bool
-              ? settings['embedCursorInVideo'] as bool
-              : true;
         });
       }
     } on Object {
@@ -361,8 +378,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     try {
       await _storage.writeRemoteStreamSettings(<String, Object?>{
         'profile': _streamProfile.wireValue,
-        'autoStartLive': _autoStartLive,
-        'embedCursorInVideo': _embedCursorInVideo,
       });
     } on Object {
       // Streaming preferences are optional; a storage failure must not
@@ -372,6 +387,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
   @override
   void dispose() {
+    _reconnectTimer?.cancel();
+    _liveRetryTimer?.cancel();
     _trackpadMoveTimer?.cancel();
     _scrollTimer?.cancel();
     _directMoveTimer?.cancel();
@@ -406,6 +423,12 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
   Future<void> _connect() async {
     if (_connectAttemptActive || _connecting || _connected) return;
+    _manualDisconnecting = false;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempts = 0;
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
     final url = _url.text.trim();
     final token = _token.text.trim();
     if (url.isEmpty || token.isEmpty) {
@@ -448,7 +471,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _webrtcNegotiating = false;
         _webrtcVideoReady = false;
         _activeCursorEmbedded = false;
-        _webrtcStatus = 'JPEG preview активен; LIVE запускается вручную.';
+        _webrtcStatus = 'JPEG-превью активно; автоматически подключаем LIVE…';
         _directAbsoluteInputUnavailable = false;
       });
       await _eventSubscription?.cancel();
@@ -468,9 +491,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
             _events.insert(0, 'Подключение установлено: $url');
           });
         }
-        // Optional LIVE auto-start is opt-in. The host still controls the
-        // native KWin/XDG capture permission and must confirm any OS prompt.
-        if (_autoStartLive) unawaited(_requestLiveVideo());
+        // LIVE is the default transport. The HOST still controls screen-share
+        // permission and KDE may ask the desktop owner to approve capture.
+        unawaited(_requestLiveVideo());
         await _refreshFiles(silent: true);
         _toast('BLACK HYDRA подключена.');
       } on Object catch (error) {
@@ -494,7 +517,149 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     }
   }
 
+
+  void _scheduleReconnect() {
+    if (!mounted ||
+        _manualDisconnecting ||
+        _connected ||
+        _connecting ||
+        _connectAttemptActive ||
+        _reconnectInProgress ||
+        _reconnectTimer != null ||
+        _client == null) {
+      return;
+    }
+    const delays = <int>[1, 2, 4, 8, 15, 30];
+    final delaySeconds = delays[
+      _reconnectAttempts.clamp(0, delays.length - 1)
+    ];
+    _reconnectAttempts++;
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      _reconnectTimer = null;
+      unawaited(_attemptReconnect());
+    });
+    _pendingEvents.add('Связь потеряна. Повторное подключение через $delaySeconds с…');
+    _queueUiFlush();
+  }
+
+  Future<void> _attemptReconnect() async {
+    final client = _client;
+    if (!mounted ||
+        _manualDisconnecting ||
+        _connected ||
+        _reconnectInProgress ||
+        client == null) {
+      return;
+    }
+    _reconnectInProgress = true;
+    if (mounted) setState(() => _connecting = true);
+    try {
+      await _audioPlayback.stop();
+      await _microphoneCapture.stop();
+      await _webrtcSession.reset();
+      await client.connect(
+        serverUrl: _url.text.trim(),
+        token: _token.text.trim(),
+      );
+      if (!mounted || !identical(client, _client) || !client.isConnected) {
+        return;
+      }
+      await HostPlatformBridge.setKeepScreenOn(true);
+      _reconnectAttempts = 0;
+      if (mounted) {
+        setState(() {
+          _connected = true;
+          _connecting = false;
+          _connectionError = null;
+          _audioListening = false;
+          _audioHostAllowed = false;
+          _audioStatus = 'Ожидание разрешения со стороны HOST.';
+          _microphoneRequested = false;
+          _microphoneActive = false;
+          _microphoneHostAllowed = false;
+          _microphoneFramesInFlight = 0;
+          _remoteScreenWidth = 0;
+          _remoteScreenHeight = 0;
+          _remoteScreenFrame.value = null;
+          _webrtcNegotiating = false;
+          _webrtcVideoReady = false;
+          _activeCursorEmbedded = false;
+          _webrtcStatus = 'Связь восстановлена; запускаем LIVE…';
+          _directAbsoluteInputUnavailable = false;
+          _events.insert(0, 'Соединение с BLACK HYDRA восстановлено.');
+        });
+      }
+      unawaited(_requestLiveVideo());
+      await _refreshFiles(silent: true);
+      _toast('Связь восстановлена. LIVE запускается автоматически.');
+    } on Object catch (error) {
+      if (mounted) {
+        _pendingEvents.add('Повторное подключение не удалось: $error');
+        _queueUiFlush();
+      }
+    } finally {
+      _reconnectInProgress = false;
+      if (mounted) setState(() => _connecting = false);
+      if (mounted && !_connected && !_manualDisconnecting) {
+        _scheduleReconnect();
+      }
+    }
+  }
+
+  void _scheduleLiveRetry() {
+    if (!mounted ||
+        !_connected ||
+        _webrtcNegotiating ||
+        _webrtcVideoReady ||
+        _liveRetryTimer != null ||
+        _liveRetryInProgress ||
+        _cursorModeSwitchInProgress) {
+      return;
+    }
+    const delays = <int>[2, 4, 8, 15, 30];
+    final delaySeconds = delays[
+      _liveRetryAttempts.clamp(0, delays.length - 1)
+    ];
+    _liveRetryAttempts++;
+    _liveRetryTimer = Timer(Duration(seconds: delaySeconds), () {
+      _liveRetryTimer = null;
+      if (!mounted ||
+          !_connected ||
+          _webrtcNegotiating ||
+          _webrtcVideoReady ||
+          _liveRetryInProgress ||
+          _cursorModeSwitchInProgress) {
+        return;
+      }
+      _liveRetryInProgress = true;
+      unawaited(() async {
+        try {
+          try {
+            await _webrtcSession.reset();
+          } on Object {
+            // A peer may already have completed its close sequence.
+          }
+        } finally {
+          // Ignore the terminal callback generated by this intentional reset.
+          _liveRetryInProgress = false;
+        }
+        if (mounted &&
+            _connected &&
+            !_webrtcNegotiating &&
+            !_webrtcVideoReady &&
+            !_cursorModeSwitchInProgress) {
+          unawaited(_requestLiveVideo());
+        }
+      }());
+    });
+  }
+
   Future<void> _disconnect() async {
+    _manualDisconnecting = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
     final client = _client;
     for (final modifier in _latchedModifiers.toList()) {
       try {
@@ -549,6 +714,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _pendingDirectSurfaceSize = null;
     _pendingMouseDx = 0;
     _pendingMouseDy = 0;
+    _pendingTrackpadSurfaceSize = null;
     _trackpadMoveTimer?.cancel();
     _trackpadMoveTimer = null;
     await _eventSubscription?.cancel();
@@ -614,9 +780,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _telemetry = _pendingTelemetry!;
         _audioHostAllowed = _telemetry['systemAudioAllowed'] == true;
         _microphoneHostAllowed = _telemetry['remoteMicrophoneAllowed'] == true;
-        if (!_audioListening) {
+        if (!_audioListening && !_audioStartInProgress) {
           _audioStatus = _audioHostAllowed
-              ? 'HOST разрешил передачу. Можно включить прослушивание.'
+              ? 'HOST разрешил передачу; ожидаем автоматическое подключение звука.'
               : 'Ожидание разрешения со стороны HOST.';
         }
         if (!_microphoneRequested && !_microphoneActive) {
@@ -790,9 +956,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _webrtcVideoReady) {
       return;
     }
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
     setState(() {
       _webrtcNegotiating = true;
-      _activeCursorEmbedded = _embedCursorInVideo;
+      _activeCursorEmbedded = false;
       _webrtcStatus = 'Запрашиваем WebRTC-видео у HOST…';
     });
     try {
@@ -800,7 +968,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       await client.send(<String, Object?>{
         'type': 'webrtc_start',
         'preset': _streamProfile.wireValue,
-        'cursorMode': _embedCursorInVideo ? 'embedded' : 'metadata',
+        'cursorMode': _trackpadEnabled ? 'metadata' : 'hidden',
       });
     } on Object catch (error) {
       if (mounted) {
@@ -810,6 +978,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           _webrtcStatus = 'Не удалось запросить видеопоток: $error';
         });
       }
+      _scheduleLiveRetry();
     }
   }
 
@@ -856,6 +1025,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       } on Object {
         // Socket may have been closed during negotiation.
       }
+      _scheduleLiveRetry();
     }
   }
 
@@ -868,7 +1038,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         // Use the effective mode acknowledged by HOST, not only the requested
         // setting. This also handles a deliberate HOST-side environment override.
         if (offeredCursorMode == 'embedded' ||
-            offeredCursorMode == 'metadata') {
+            offeredCursorMode == 'metadata' ||
+            offeredCursorMode == 'hidden') {
           _activeCursorEmbedded = offeredCursorMode == 'embedded';
         }
         _webrtcNegotiating = true;
@@ -888,6 +1059,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           _webrtcStatus = event['message']?.toString() ?? 'Ошибка WebRTC.';
         });
       }
+      _scheduleLiveRetry();
       return;
     }
     if (type == 'webrtc_ice_candidate') {
@@ -913,6 +1085,10 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     }
     if (type == 'webrtc_status') {
       final state = event['state']?.toString() ?? 'status';
+      final terminalState =
+          state == 'capture_failed' ||
+          state.toLowerCase().contains('failed') ||
+          state.toLowerCase().contains('closed');
       if (mounted) {
         setState(() {
           _webrtcStatus = event['message']?.toString() ?? state;
@@ -927,6 +1103,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           }
         });
       }
+      if (terminalState) _scheduleLiveRetry();
       return;
     }
     if (type == 'direct_input_status' ||
@@ -951,6 +1128,20 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       return;
     }
     if (type == 'telemetry') {
+      final nextAudioPermission = event['systemAudioAllowed'] == true;
+      final audioPermissionChanged = nextAudioPermission != _audioHostAllowed;
+      _audioHostAllowed = nextAudioPermission;
+      if (audioPermissionChanged && Platform.isAndroid && _connected) {
+        if (nextAudioPermission) {
+          _audioStatus = 'HOST разрешил звук; подключаем аудиопоток…';
+          unawaited(_setAudioListening(true));
+        } else {
+          _audioGeneration++;
+          _audioListening = false;
+          unawaited(_audioPlayback.stop());
+          _audioStatus = 'HOST отключил передачу системного звука.';
+        }
+      }
       final capabilities = (event['remoteDesktopInputCapabilities'] as num?)?.toInt() ?? 0;
       final inputActive = event['remoteDesktopInputActive'] == true;
       _remoteEisSupported = event['remoteDesktopInputSupported'] == true;
@@ -1047,6 +1238,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
               })
               .catchError((Object error) {
                 if (!mounted) return;
+                _audioGeneration++;
                 setState(() {
                   _audioListening = false;
                   _audioStatus = 'Ошибка воспроизведения: $error';
@@ -1074,19 +1266,26 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         setState(() {
           _audioHostAllowed = allowed;
           if (!allowed) {
+            _audioGeneration++;
             _audioListening = false;
             _audioStatus = 'HOST отключил передачу системного звука.';
           } else {
-            _audioStatus =
-                'HOST разрешил передачу. Можно включить прослушивание.';
+            _audioStatus = 'HOST разрешил передачу; подключаем аудиопоток…';
           }
         });
       }
-      if (!allowed) unawaited(_audioPlayback.stop());
+      if (allowed && Platform.isAndroid && _connected) {
+        unawaited(_setAudioListening(true));
+      } else if (!allowed) {
+        _audioGeneration++;
+        _audioListening = false;
+        unawaited(_audioPlayback.stop());
+      }
       return;
     }
     if (type == 'audio_status') {
       final enabled = event['enabled'] == true;
+      if (!enabled) _audioGeneration++;
       if (mounted) {
         setState(() {
           _audioHostAllowed = event['allowed'] == true;
@@ -1185,6 +1384,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       _webrtcVideoReady = false;
       _webrtcStatus = 'Соединение закрыто.';
       unawaited(_webrtcSession.reset());
+      _scheduleReconnect();
     }
     _queueUiFlush();
   }
@@ -1201,16 +1401,29 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       );
       return;
     }
+
     if (enabled) {
+      // Telemetry and audio_permission can arrive back-to-back. Keep one
+      // native AudioTrack and one WSS subscription, even if both request
+      // automatic playback at the same time.
+      if (_audioListening || _audioStartInProgress) return;
+      _audioStartInProgress = true;
+      final generation = ++_audioGeneration;
+      if (mounted) {
+        setState(() => _audioStatus = 'Подключаем системный звук…');
+      }
       try {
         await _audioPlayback.start(volume: _audioVolume);
-        if (!mounted || !identical(client, _client)) {
+        if (!mounted ||
+            generation != _audioGeneration ||
+            !identical(client, _client) ||
+            !_connected) {
           await _audioPlayback.stop();
           return;
         }
         setState(() {
           _audioListening = true;
-          _audioStatus = 'Запрашиваем аудиопоток у HOST…';
+          _audioStatus = 'Звук запущен на Android; ожидаем PCM от HOST…';
         });
         await client.send(<String, Object?>{
           'type': 'audio_subscribe',
@@ -1218,17 +1431,22 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         });
       } on Object catch (error) {
         await _audioPlayback.stop();
-        if (mounted) {
+        if (mounted && generation == _audioGeneration) {
           setState(() {
             _audioListening = false;
             _audioStatus = 'Не удалось включить звук: $error';
           });
         }
         _toast('Не удалось включить звук: $error');
+      } finally {
+        _audioStartInProgress = false;
       }
       return;
     }
 
+    // A user/offline stop invalidates an AudioTrack start that is still in
+    // flight, so it cannot re-enable playback after the user switched it off.
+    _audioGeneration++;
     setState(() {
       _audioListening = false;
       _audioStatus = 'Останавливаем прослушивание…';
@@ -1993,6 +2211,64 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  bool _cursorModeSwitchInProgress = false;
+
+  Future<void> _setTrackpadEnabled(bool enabled) async {
+    if (_trackpadEnabled == enabled || _cursorModeSwitchInProgress) return;
+    _cursorModeSwitchInProgress = true;
+    _directMoveTimer?.cancel();
+    _directMoveTimer = null;
+    _pendingDirectPoint = null;
+    _pendingDirectSurfaceSize = null;
+    _trackpadMoveTimer?.cancel();
+    _trackpadMoveTimer = null;
+    _pendingMouseDx = 0;
+    _pendingMouseDy = 0;
+    _pendingTrackpadSurfaceSize = null;
+    if (enabled) _resetScreenZoom();
+    setState(() => _trackpadEnabled = enabled);
+    _clearRemoteCursor();
+
+    final client = _client;
+    if (client == null || !_connected || !client.isConnected) {
+      _cursorModeSwitchInProgress = false;
+      return;
+    }
+
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
+    setState(() {
+      _webrtcNegotiating = true;
+      _webrtcVideoReady = false;
+      _activeCursorEmbedded = false;
+      _webrtcStatus = enabled
+          ? 'Перезапускаем LIVE с курсором Trackpad…'
+          : 'Перезапускаем LIVE без курсора для Direct…';
+    });
+    try {
+      // Keep the stop and next start ordered on the authenticated socket.
+      // HOST awaits full native capture teardown before it accepts the new mode.
+      await client.send(<String, Object?>{'type': 'webrtc_stop'});
+      await _webrtcSession.reset();
+      if (!mounted || !identical(client, _client) || !client.isConnected) {
+        return;
+      }
+      setState(() => _webrtcNegotiating = false);
+      await _requestLiveVideo();
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _webrtcNegotiating = false;
+          _webrtcVideoReady = false;
+          _webrtcStatus = 'Не удалось сменить режим курсора: $error';
+        });
+      }
+      _scheduleLiveRetry();
+    } finally {
+      _cursorModeSwitchInProgress = false;
+    }
+  }
+
   void _onPointerDown(PointerDownEvent event) {
     if (!_connected) return;
     if (_pointerDown.isEmpty) {
@@ -2148,15 +2424,49 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     // Keep the last shape until a new bitmap arrives.
     final nextWidth = reportedWidth > 0 ? reportedWidth : current?.width ?? 0;
     final nextHeight = reportedHeight > 0 ? reportedHeight : current?.height ?? 0;
+
+    // Windows reports the actual physical cursor in normalized monitor
+    // coordinates. Map that back onto the real decoded frame size, because
+    // WebRTC/JPEG may be downscaled (for example 1920x1080 -> 1280x720).
+    final reportedFrameWidth =
+        (event['frameWidth'] as num?)?.toInt() ?? 0;
+    final reportedFrameHeight =
+        (event['frameHeight'] as num?)?.toInt() ?? 0;
+    final nextFrameWidth = _remoteScreenWidth > 1
+        ? _remoteScreenWidth
+        : (reportedFrameWidth > 0
+            ? reportedFrameWidth
+            : current?.frameWidth ?? 0);
+    final nextFrameHeight = _remoteScreenHeight > 1
+        ? _remoteScreenHeight
+        : (reportedFrameHeight > 0
+            ? reportedFrameHeight
+            : current?.frameHeight ?? 0);
+    final normalizedX = (event['normalizedX'] as num?)?.toDouble();
+    final normalizedY = (event['normalizedY'] as num?)?.toDouble();
+    final nextX = normalizedX != null &&
+            normalizedX >= 0 &&
+            normalizedX <= 1000000 &&
+            nextFrameWidth > 1
+        ? (normalizedX / 1000000 * (nextFrameWidth - 1)).clamp(
+            0.0,
+            (nextFrameWidth - 1).toDouble(),
+          )
+        : (event['x'] as num?)?.toDouble() ?? current?.x ?? 0;
+    final nextY = normalizedY != null &&
+            normalizedY >= 0 &&
+            normalizedY <= 1000000 &&
+            nextFrameHeight > 1
+        ? (normalizedY / 1000000 * (nextFrameHeight - 1)).clamp(
+            0.0,
+            (nextFrameHeight - 1).toDouble(),
+          )
+        : (event['y'] as num?)?.toDouble() ?? current?.y ?? 0;
     final nextState = _RemoteCursorState(
-      x: (event['x'] as num?)?.toDouble() ?? current?.x ?? 0,
-      y: (event['y'] as num?)?.toDouble() ?? current?.y ?? 0,
-      frameWidth: (event['frameWidth'] as num?)?.toInt() ??
-          current?.frameWidth ??
-          _remoteScreenWidth,
-      frameHeight: (event['frameHeight'] as num?)?.toInt() ??
-          current?.frameHeight ??
-          _remoteScreenHeight,
+      x: nextX,
+      y: nextY,
+      frameWidth: nextFrameWidth,
+      frameHeight: nextFrameHeight,
       hotspotX: (event['hotspotX'] as num?)?.toInt() ??
           current?.hotspotX ?? 0,
       hotspotY: (event['hotspotY'] as num?)?.toInt() ??
@@ -2272,7 +2582,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   Widget _remoteCursorOverlay(Size surfaceSize) {
-    if (_activeCursorEmbedded) return const SizedBox.shrink();
+    if (!_trackpadEnabled || _activeCursorEmbedded) {
+      return const SizedBox.shrink();
+    }
     return ValueListenableBuilder<_RemoteCursorState?>(
       valueListenable: _remoteCursor,
       builder: (context, cursor, _) {
@@ -2406,18 +2718,27 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       // not suddenly switch back to absolute Direct cursor movement.
       if (_hadMultiPointer) return;
       if (_trackpadEnabled) {
-        _queueTrackpadMove((delta.dx * 2.2).round(), (delta.dy * 2.2).round());
+        _queueTrackpadMove(
+          (delta.dx * 2.2).round(),
+          (delta.dy * 2.2).round(),
+          surfaceSize: surfaceSize,
+        );
         _predictTrackpadCursor(delta, surfaceSize);
       } else if (_screenZoom <= 1.01) {
-        if (!_directAbsoluteInputUnavailable) {
+        if (_remoteTouchInputAvailable) {
+          // A finger is sent as a remote touchscreen gesture on pointer-up.
+          // Do not synthesize a mouse cursor or draw a local cursor preview.
+        } else if (!_directAbsoluteInputUnavailable) {
           _predictCursorAt(event.localPosition, surfaceSize);
           _queueDirectMove(event.localPosition, surfaceSize);
         } else if (_remoteRelativePointerAvailable) {
-          _queueTrackpadMove((delta.dx * 2.2).round(), (delta.dy * 2.2).round());
+          _queueTrackpadMove(
+          (delta.dx * 2.2).round(),
+          (delta.dy * 2.2).round(),
+          surfaceSize: surfaceSize,
+        );
           _predictTrackpadCursor(delta, surfaceSize);
         }
-        // Touch-only fallback sends a touchscreen gesture on pointer-up;
-        // it must not pretend to move the host's mouse cursor.
       }
       return;
     }
@@ -2463,10 +2784,15 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     );
   }
 
-  void _queueTrackpadMove(int dx, int dy) {
+  void _queueTrackpadMove(
+    int dx,
+    int dy, {
+    required Size surfaceSize,
+  }) {
     if (dx == 0 && dy == 0) return;
     _pendingMouseDx = (_pendingMouseDx + dx).clamp(-2000, 2000).toInt();
     _pendingMouseDy = (_pendingMouseDy + dy).clamp(-2000, 2000).toInt();
+    _pendingTrackpadSurfaceSize = surfaceSize;
     if (_trackpadMoveTimer?.isActive == true) return;
     // EIS is a native in-session input path and can accept 60 Hz updates.
     // Keep the process-based fallback at 30 Hz to avoid spawning helper
@@ -2477,13 +2803,28 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _trackpadMoveTimer = Timer(moveInterval, () {
       final pendingDx = _pendingMouseDx;
       final pendingDy = _pendingMouseDy;
+      final surface = _pendingTrackpadSurfaceSize;
       _pendingMouseDx = 0;
       _pendingMouseDy = 0;
+      _pendingTrackpadSurfaceSize = null;
       _trackpadMoveTimer = null;
       _sendTrackpadMessage(<String, Object?>{
         'type': 'mouse_move',
         'dx': pendingDx,
         'dy': pendingDy,
+        if (surface != null &&
+            surface.width > 1 &&
+            surface.height > 1) ...{
+          // Normalized deltas are ignored by Linux/macOS, but allow Windows
+          // to convert the phone's relative movement into exact physical
+          // display pixels rather than applying OS pointer acceleration.
+          'normalizedDx': (pendingDx / surface.width * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+          'normalizedDy': (pendingDy / surface.height * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+        },
       });
     });
   }
@@ -2542,6 +2883,8 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     if (before == 1 && !_hadMultiPointer && _maxPointerTravel < 10) {
       if (_trackpadEnabled) {
         _sendTrackpadClick('left');
+      } else if (_remoteTouchInputAvailable) {
+        _sendDirectTouchGesture('tap', start, event.localPosition, surfaceSize);
       } else if (!_directAbsoluteInputUnavailable &&
           (!_remoteEisSupported || !_remoteEisActive || _remoteButtonInputAvailable)) {
         final remote = _mapSurfaceToDesktop(_screenPoint(event.localPosition), surfaceSize);
@@ -2550,8 +2893,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           (!_remoteEisSupported || !_remoteEisActive || _remoteButtonInputAvailable)) {
         // Relative EIS is the mouse fallback; a stationary tap clicks current cursor.
         _sendTrackpadClick('left');
-      } else if (_remoteTouchInputAvailable) {
-        _sendDirectTouchGesture('tap', start, event.localPosition, surfaceSize);
       } else {
         final hostError = _telemetry['remoteDesktopInputError']?.toString();
         _toast(hostError?.isNotEmpty == true
@@ -2559,13 +2900,14 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
             : 'HOST не предоставил абсолютную/относительную мышь, кнопку или EIS Touch.');
       }
     } else if (before == 1 && !_hadMultiPointer) {
-      if (!_trackpadEnabled && _directAbsoluteInputUnavailable &&
-          !_remoteRelativePointerAvailable && _remoteTouchInputAvailable) {
+      if (!_trackpadEnabled && _screenZoom <= 1.01 && _remoteTouchInputAvailable) {
         _sendDirectTouchGesture('swipe', start, event.localPosition, surfaceSize);
+      } else if (!_trackpadEnabled && _screenZoom > 1.01) {
+        // At non-default zoom, a finger drag pans the local viewer.
       } else if (!_trackpadEnabled && _directAbsoluteInputUnavailable &&
           _remoteRelativePointerAvailable) {
         // Relative EIS movement was already sent during the drag.
-      } else {
+      } else if (_screenZoom <= 1.01) {
         _flushDirectMove();
       }
     }
@@ -2936,7 +3278,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           Text(
             Platform.isAndroid
                 ? (_audioHostAllowed
-                      ? 'HOST разрешил передачу. Включи переключатель, чтобы слушать звук ПК.'
+                      ? 'HOST разрешил передачу — звук подключается автоматически. Переключателем можно выключить прослушивание.'
                       : 'На HOST владелец должен отдельно разрешить передачу звука.')
                 : 'Собственное воспроизведение аудиопотока в этой версии доступно на Android CLIENT.',
             style: TextStyle(
@@ -3524,10 +3866,19 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     return ValueListenableBuilder<Uint8List?>(
       valueListenable: _remoteScreenFrame,
       builder: (context, frame, _) {
-        final surface = _webrtcVideoReady
+        final renderWebRtcHere =
+            _webrtcVideoReady && (fullScreen || !_fullscreenViewerOpen);
+        final surface = renderWebRtcHere
             ? RTCVideoView(
                 _webrtcSession.remoteRenderer,
                 objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+              )
+            : _webrtcVideoReady && _fullscreenViewerOpen && !fullScreen
+            ? const Center(
+                child: Text(
+                  'LIVE открыт на весь экран',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                ),
               )
             : frame == null
             ? Center(
@@ -3571,7 +3922,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                             ? _requestLiveVideo
                             : null,
                         icon: const Icon(Icons.play_arrow, size: 16),
-                        label: const Text('ПОДКЛЮЧИТЬ ВИДЕО'),
+                        label: const Text('ПОВТОРИТЬ LIVE'),
                       ),
                     ],
                   ),
@@ -3583,55 +3934,81 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                 gaplessPlayback: true,
                 filterQuality: FilterQuality.low,
               );
-        final viewportWidth = MediaQuery.sizeOf(context).width;
-        final requestedHeight = fullScreen
-            ? double.infinity
-            : (viewportWidth * 9 / 16).clamp(168.0, 320.0).toDouble();
         return LayoutBuilder(
           builder: (context, constraints) {
-            final surfaceHeight = fullScreen
-                ? (constraints.maxHeight.isFinite
-                      ? constraints.maxHeight
-                      : MediaQuery.of(context).size.height)
-                : requestedHeight;
-            final surfaceSize = Size(
-              constraints.maxWidth.isFinite
-                  ? constraints.maxWidth
-                  : MediaQuery.of(context).size.width,
-              surfaceHeight,
-            );
-            return Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: _onPointerDown,
-              onPointerMove: (event) => _onPointerMove(event, surfaceSize),
-              onPointerUp: (event) => _onPointerUp(event, surfaceSize),
-              onPointerCancel: _onPointerCancel,
-              child: Container(
-                width: double.infinity,
-                height: surfaceHeight,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF08060D),
-                  borderRadius: BorderRadius.circular(fullScreen ? 0 : 14),
-                  border: fullScreen
-                      ? null
-                      : Border.all(color: const Color(0xFF7546A4)),
-                ),
-                child: InteractiveViewer(
-                  transformationController: _screenTransformation,
-                  minScale: 1.0,
-                  maxScale: 50.0,
-                  panEnabled: !_trackpadEnabled,
-                  scaleEnabled: !_trackpadEnabled,
-                  constrained: true,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox.expand(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        surface,
-                        _remoteCursorOverlay(surfaceSize),
-                      ],
+            final availableWidth = constraints.maxWidth.isFinite &&
+                    constraints.maxWidth > 0
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            final sourceWidth = _remoteScreenWidth > 0
+                ? _remoteScreenWidth.toDouble()
+                : 16.0;
+            final sourceHeight = _remoteScreenHeight > 0
+                ? _remoteScreenHeight.toDouble()
+                : 9.0;
+            final fullScreenHeight = constraints.maxHeight.isFinite &&
+                    constraints.maxHeight > 0
+                ? constraints.maxHeight
+                : MediaQuery.sizeOf(context).height;
+            final previewMaxHeight = constraints.maxHeight.isFinite &&
+                    constraints.maxHeight > 0
+                ? constraints.maxHeight
+                : (MediaQuery.sizeOf(context).height * 0.42)
+                    .clamp(168.0, 420.0)
+                    .toDouble();
+            late final double surfaceWidth;
+            late final double surfaceHeight;
+            if (fullScreen) {
+              surfaceWidth = availableWidth;
+              surfaceHeight = fullScreenHeight;
+            } else {
+              final widthScale = availableWidth / sourceWidth;
+              final heightScale = previewMaxHeight / sourceHeight;
+              final scale = widthScale < heightScale
+                  ? widthScale
+                  : heightScale;
+              surfaceWidth = sourceWidth * scale;
+              surfaceHeight = sourceHeight * scale;
+            }
+            final surfaceSize = Size(surfaceWidth, surfaceHeight);
+            return Center(
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _onPointerDown,
+                onPointerMove: (event) => _onPointerMove(event, surfaceSize),
+                onPointerUp: (event) => _onPointerUp(event, surfaceSize),
+                onPointerCancel: _onPointerCancel,
+                child: Container(
+                  width: surfaceWidth,
+                  height: surfaceHeight,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF08060D),
+                    borderRadius: BorderRadius.circular(fullScreen ? 0 : 14),
+                    border: fullScreen
+                        ? null
+                        : Border.all(color: const Color(0xFF7546A4)),
+                  ),
+                  child: ValueListenableBuilder<Matrix4>(
+                    valueListenable: _screenTransformation,
+                    builder: (context, matrix, _) => InteractiveViewer(
+                      transformationController: _screenTransformation,
+                      minScale: 1.0,
+                      maxScale: 50.0,
+                      panEnabled: !_trackpadEnabled &&
+                          matrix.getMaxScaleOnAxis() > 1.01,
+                      scaleEnabled: !_trackpadEnabled,
+                      constrained: true,
+                      clipBehavior: Clip.hardEdge,
+                      child: SizedBox.expand(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            surface,
+                            _remoteCursorOverlay(surfaceSize),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -3644,9 +4021,14 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   }
 
   Future<void> _openFullscreenViewer() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (pageContext) => Scaffold(
+    if (_fullscreenViewerOpen) return;
+    final previewTransform = Matrix4.copy(_screenTransformation.value);
+    _screenTransformation.value = Matrix4.identity();
+    setState(() => _fullscreenViewerOpen = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (pageContext) => Scaffold(
           backgroundColor: const Color(0xFF08060D),
           body: SafeArea(
             child: Column(
@@ -3680,10 +4062,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                         ),
                       ],
                       selected: {_trackpadEnabled},
-                      onSelectionChanged: (value) {
-                        if (value.first) _resetScreenZoom();
-                        setState(() => _trackpadEnabled = value.first);
-                      },
+                      onSelectionChanged: (value) => unawaited(_setTrackpadEnabled(value.first)),
                     ),
                     _resetScreenZoomControl(compact: true),
                     IconButton(
@@ -3697,9 +4076,15 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
               ],
             ),
           ),
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) {
+        _screenTransformation.value = previewTransform;
+        setState(() => _fullscreenViewerOpen = false);
+      }
+    }
   }
 
   Future<void> _openKeyboardOverlay() async {
@@ -3752,14 +4137,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                   ButtonSegment<bool>(value: true, label: Text('Trackpad')),
                 ],
                 selected: {_trackpadEnabled},
-                onSelectionChanged: (value) {
-                  _directMoveTimer?.cancel();
-                  _directMoveTimer = null;
-                  _pendingDirectPoint = null;
-                  _pendingDirectSurfaceSize = null;
-                  if (value.first) _resetScreenZoom();
-                  setState(() => _trackpadEnabled = value.first);
-                },
+                onSelectionChanged: (value) => unawaited(_setTrackpadEnabled(value.first)),
               ),
               ValueListenableBuilder<Matrix4>(
                 valueListenable: _screenTransformation,
@@ -3818,7 +4196,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                     child: Text(
                       _webrtcVideoReady
                           ? 'LIVE · WebRTC · фактические параметры ниже'
-                          : 'VIDEO · $_webrtcStatus',
+                          : (_remoteScreenFrame.value != null
+                                ? 'JPEG PREVIEW · LIVE: $_webrtcStatus'
+                                : 'LIVE: $_webrtcStatus'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -3829,17 +4209,15 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                       ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed:
-                        _connected && !_webrtcNegotiating && !_webrtcVideoReady
-                        ? _requestLiveVideo
-                        : null,
-                    icon: const Icon(Icons.refresh, size: 14),
-                    label: const Text(
-                      'ЗАПУСТИТЬ LIVE',
-                      style: TextStyle(fontSize: 9),
+                  if (_connected && !_webrtcNegotiating && !_webrtcVideoReady)
+                    TextButton.icon(
+                      onPressed: _requestLiveVideo,
+                      icon: const Icon(Icons.refresh, size: 14),
+                      label: const Text(
+                        'ПОВТОРИТЬ LIVE',
+                        style: TextStyle(fontSize: 9),
+                      ),
                     ),
-                  ),
                 ],
               ),
               Theme(
@@ -3885,43 +4263,12 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                         unawaited(_persistRemoteStreamSettings());
                       },
                     ),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: const Text(
-                        'Автозапуск LIVE при подключении',
-                        style: TextStyle(fontSize: 11),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'LIVE подключается автоматически. Курсор ПК показывается только в Trackpad; в Direct палец управляет касаниями без стрелки.',
+                        style: TextStyle(fontSize: 10, color: Colors.white60),
                       ),
-                      subtitle: const Text(
-                        'Применяется при следующем подключении. HOST может запросить разрешение захвата экрана',
-                        style: TextStyle(fontSize: 9),
-                      ),
-                      value: _autoStartLive,
-                      onChanged: (value) {
-                        setState(() => _autoStartLive = value);
-                        unawaited(_persistRemoteStreamSettings());
-                      },
-                    ),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: const Text(
-                        'Синхронизировать курсор с видео',
-                        style: TextStyle(fontSize: 11),
-                      ),
-                      subtitle: Text(
-                        _embedCursorInVideo
-                            ? 'Курсор в том же видеокадре; применяется при следующем запуске LIVE'
-                            : 'Отдельный слой курсора с локальным предсказанием',
-                        style: const TextStyle(fontSize: 9),
-                      ),
-                      value: _embedCursorInVideo,
-                      onChanged: _webrtcNegotiating || _webrtcVideoReady
-                          ? null
-                          : (value) {
-                              setState(() => _embedCursorInVideo = value);
-                              unawaited(_persistRemoteStreamSettings());
-                            },
                     ),
                   ],
                 ),
@@ -4053,14 +4400,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                               ),
                             ],
                             selected: {_trackpadEnabled},
-                            onSelectionChanged: (value) {
-                              _directMoveTimer?.cancel();
-                              _directMoveTimer = null;
-                              _pendingDirectPoint = null;
-                              _pendingDirectSurfaceSize = null;
-                              if (value.first) _resetScreenZoom();
-                              setState(() => _trackpadEnabled = value.first);
-                            },
+                            onSelectionChanged: (value) => unawaited(_setTrackpadEnabled(value.first)),
                           ),
                           const SizedBox(width: 4),
                           ValueListenableBuilder<Matrix4>(

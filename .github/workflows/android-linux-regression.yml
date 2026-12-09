@@ -1,0 +1,115 @@
+name: Android and Linux regression
+
+on:
+  push:
+    branches:
+      - fix/android-remote-control-recovery
+    paths:
+      - "lib/**"
+      - "test/**"
+      - "AI_HANDOFF/KWIN_EIS_OVERLAY/**"
+      - "android/**"
+      - ".github/workflows/android-linux-regression.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "test/**"
+      - "AI_HANDOFF/KWIN_EIS_OVERLAY/**"
+      - "android/**"
+      - ".github/workflows/android-linux-regression.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: black-hydra-android-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android widget tests and release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android API 37
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          AVAILABLE="$("$SDKMANAGER" --list --channel=3)"
+          if grep -Eq 'platforms;android-37\.0[[:space:]]*\|' <<< "$AVAILABLE"; then
+            PLATFORM="platforms;android-37.0"
+          elif grep -Eq 'platforms;android-37[[:space:]]*\|' <<< "$AVAILABLE"; then
+            PLATFORM="platforms;android-37"
+          else
+            echo "Android API 37 package not found."
+            exit 1
+          fi
+          "$SDKMANAGER" --channel=3 "$PLATFORM" "build-tools;37.0.0"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Run remote desktop widget contracts
+        run: flutter test test/extended/remote_tools_screen_client_contract_test.dart test/remote_stream_profile_test.dart --reporter expanded
+      - name: Build Android release APK
+        run: flutter build apk --release --no-pub
+
+  linux:
+    name: Linux EIS tests and release build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+      - name: Install Linux native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config meson git curl \
+            liblzma-dev libgtk-3-dev libglib2.0-dev \
+            libpulse-dev libpipewire-0.3-dev \
+            libwayland-dev libwayland-bin wayland-protocols \
+            libxkbcommon-dev libevdev-dev
+      - name: Build and install libei 1.6.0
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/libei-1.6.0"
+          BUILD_DIR="$RUNNER_TEMP/libei-build"
+          curl --fail --location --retry 3 \
+            https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz \
+            --output "$RUNNER_TEMP/libei-1.6.0.tar.gz"
+          mkdir -p "$SOURCE_DIR"
+          tar -xzf "$RUNNER_TEMP/libei-1.6.0.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
+          meson setup "$BUILD_DIR" "$SOURCE_DIR" \
+            --prefix=/usr/local --buildtype=release \
+            -Dtests=disabled -Dlibei=enabled -Dlibeis=disabled -Dliboeffis=disabled
+          meson compile -C "$BUILD_DIR"
+          sudo meson install -C "$BUILD_DIR"
+          MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          PKG_DIR="/usr/local/lib/$MULTIARCH/pkgconfig"
+          echo "PKG_CONFIG_PATH=$PKG_DIR:/usr/local/lib/pkgconfig" >> "$GITHUB_ENV"
+          sudo ldconfig
+          export PKG_CONFIG_PATH="$PKG_DIR:/usr/local/lib/pkgconfig"
+          test "$(pkg-config --modversion libei-1.0)" = "1.6.0"
+      - run: flutter pub get
+      - name: Verify native EIS session contract
+        run: python3 AI_HANDOFF/KWIN_EIS_OVERLAY/tests/test_part2_native_contract.py
+      - name: Run remote desktop widget and input contracts
+        run: flutter test test/kde_remote_desktop_input_test.dart test/extended/remote_tools_screen_client_contract_test.dart test/remote_stream_profile_test.dart --reporter expanded
+      - name: Build Linux release
+        run: flutter build linux --release --no-pub

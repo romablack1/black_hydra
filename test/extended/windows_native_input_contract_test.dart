@@ -10,6 +10,9 @@ void main() {
   late List<List<int>> messageCalls;
 
   late int cursorResult;
+  late (int, int)? cursorPosition;
+  late int screenWidth;
+  late int screenHeight;
 
   setUp(() {
     mouseCalls = [];
@@ -17,6 +20,9 @@ void main() {
     keyCalls = [];
     messageCalls = [];
     cursorResult = 1;
+    cursorPosition = (100, 200);
+    screenWidth = 1920;
+    screenHeight = 1080;
 
     HydraWindowsNativeInput.setBindingsForTesting(
       HydraWindowsNativeInputBindings(
@@ -33,6 +39,12 @@ void main() {
         sendMessage: (a, b, c, d) {
           messageCalls.add([a, b, c, d]);
           return 0;
+        },
+        getPhysicalCursorPos: () => cursorPosition,
+        getSystemMetrics: (index) => switch (index) {
+          0 => screenWidth,
+          1 => screenHeight,
+          _ => 0,
         },
       ),
     );
@@ -57,6 +69,67 @@ void main() {
       expect(cursorCalls, [
         [123, 456],
       ]);
+    });
+
+    test('moves by exact physical pixels without mouse acceleration', () {
+      HydraWindowsNativeInput.moveMouseRelativePrecise(12, -7);
+
+      expect(cursorCalls, [
+        [112, 193],
+      ]);
+      expect(mouseCalls, isEmpty);
+      expect(cursorPosition, (100, 200));
+    });
+
+    test('clamps exact relative movement to the primary screen bounds', () {
+      cursorPosition = (1918, 1078);
+      HydraWindowsNativeInput.moveMouseRelativePrecise(40, 50);
+
+      expect(cursorCalls, [
+        [1919, 1079],
+      ]);
+      expect(mouseCalls, isEmpty);
+    });
+
+    test('maps normalized absolute coordinates to physical screen pixels', () {
+      HydraWindowsNativeInput.moveMouseAbsoluteNormalized(500000, 250000);
+
+      expect(cursorCalls, [
+        [960, 270],
+      ]);
+      expect(mouseCalls, isEmpty);
+    });
+
+    test('reads actual physical cursor position with normalized coordinates', () {
+      cursorPosition = (1919, 1079);
+      final snapshot = HydraWindowsNativeInput.readCursorSnapshot();
+
+      expect(snapshot.x, 1919);
+      expect(snapshot.y, 1079);
+      expect(snapshot.screenWidth, 1920);
+      expect(snapshot.screenHeight, 1080);
+      expect(snapshot.normalizedX, 1000000);
+      expect(snapshot.normalizedY, 1000000);
+      expect(snapshot.visible, isTrue);
+    });
+
+    test('maps normalized relative deltas to display pixels', () {
+      cursorPosition = (100, 200);
+      HydraWindowsNativeInput.moveMouseRelativeNormalized(50000, -50000);
+
+      expect(cursorCalls, [
+        [196, 146],
+      ]);
+      expect(mouseCalls, isEmpty);
+    });
+
+    test('marks a cursor outside the primary screen as not visible', () {
+      cursorPosition = (2000, 1200);
+      final snapshot = HydraWindowsNativeInput.readCursorSnapshot();
+
+      expect(snapshot.visible, isFalse);
+      expect(snapshot.x, 1919);
+      expect(snapshot.y, 1079);
     });
 
     test('reports SetCursorPos failure', () {
@@ -156,6 +229,19 @@ void main() {
   }
 
   if (Platform.isWindows) {
+    test('reads the real Windows cursor position and monitor metrics', () {
+      HydraWindowsNativeInput.setBindingsForTesting(null);
+
+      final snapshot = HydraWindowsNativeInput.readCursorSnapshot();
+
+      expect(snapshot.screenWidth, greaterThan(0));
+      expect(snapshot.screenHeight, greaterThan(0));
+      expect(snapshot.x, inInclusiveRange(0, snapshot.screenWidth - 1));
+      expect(snapshot.y, inInclusiveRange(0, snapshot.screenHeight - 1));
+      expect(snapshot.normalizedX, inInclusiveRange(0, 1000000));
+      expect(snapshot.normalizedY, inInclusiveRange(0, 1000000));
+    });
+
     test('resolves user32.dll exports without dispatching input', () {
       HydraWindowsNativeInput.setBindingsForTesting(null);
 

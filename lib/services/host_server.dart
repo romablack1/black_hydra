@@ -239,8 +239,10 @@ class HydraHostServer extends ChangeNotifier {
     AppStorage? storage,
     HydraLinuxSystemAudioCapture? systemAudioCapture,
     HydraRemoteMicrophoneSink? remoteMicrophonePlayback,
+    HydraWebRtcSession Function()? webrtcSessionFactory,
   }) : _providedDropDirectory = dropDirectory,
        _storage = storage,
+       _webrtcSessionFactory = webrtcSessionFactory ?? HydraWebRtcSession.new,
        _remoteDesktopInput = KdeRemoteDesktopInput(),
        _systemAudioCapture =
            systemAudioCapture ?? HydraLinuxSystemAudioCapture(),
@@ -249,6 +251,7 @@ class HydraHostServer extends ChangeNotifier {
 
   final Directory? _providedDropDirectory;
   final AppStorage? _storage;
+  final HydraWebRtcSession Function() _webrtcSessionFactory;
   final KdeRemoteDesktopInput _remoteDesktopInput;
   final HydraLinuxSystemAudioCapture _systemAudioCapture;
   final HydraRemoteMicrophoneSink _remoteMicrophonePlayback;
@@ -257,6 +260,10 @@ class HydraHostServer extends ChangeNotifier {
   final Set<WebSocket> _clients = <WebSocket>{};
   final Map<WebSocket, HydraWebRtcSession> _webrtcSessions =
       <WebSocket, HydraWebRtcSession>{};
+  // KWin/PipeWire is a process-wide single-capture resource. Keep this future
+  // until native track/stream disposal and PipeWire thread joins have finished;
+  // a newly connected WebSocket must not claim the capture slot too early.
+  Future<void>? _webrtcCaptureStopFuture;
   // PeerConnection/ICE connectivity is not proof that the client decoded a
   // video frame. Keep the JPEG fallback until the client renderer confirms it.
   final Set<WebSocket> _webrtcVideoFirstFrameClients = <WebSocket>{};
@@ -281,6 +288,8 @@ class HydraHostServer extends ChangeNotifier {
   Map<String, Object?> _telemetryMetrics = const <String, Object?>{};
   Future<void>? _telemetryRefreshFuture;
   Timer? _telemetryTimer;
+  Timer? _windowsCursorTimer;
+  bool _windowsCursorReadFailed = false;
   Timer? _logNotifyTimer;
   Timer? _desktopCaptureTimer;
   bool _telemetryBroadcastInProgress = false;
@@ -830,6 +839,7 @@ class HydraHostServer extends ChangeNotifier {
     _androidCaptureStatusSubscription = null;
     _telemetryTimer?.cancel();
     _telemetryTimer = null;
+    _stopWindowsCursorBroadcast();
     for (final client in _clients.toList()) {
       try {
         await client.close(WebSocketStatus.goingAway, 'Host stopped');
@@ -855,6 +865,7 @@ class HydraHostServer extends ChangeNotifier {
   Future<bool> setScreenCaptureEnabled(bool enabled) async {
     if (!isRunning) throw StateError('Сначала запусти узел.');
     if (!enabled) {
+      _stopWindowsCursorBroadcast();
       _desktopCaptureTimer?.cancel();
       _desktopCaptureTimer = null;
       _captureEnabled = false;
@@ -930,6 +941,7 @@ class HydraHostServer extends ChangeNotifier {
     } else {
       throw UnsupportedError('Захват экрана на этой платформе не реализован.');
     }
+    if (Platform.isWindows) _startWindowsCursorBroadcast();
     _broadcastJson({'type': 'capture_status', 'enabled': true});
     notifyListeners();
     return true;
@@ -1128,6 +1140,9 @@ class HydraHostServer extends ChangeNotifier {
       return;
     }
     _clients.add(socket);
+    if (Platform.isWindows && _captureEnabled) {
+      _startWindowsCursorBroadcast();
+    }
     _addLog('Подключился клиент ${socket.hashCode}.', level: 'success');
     if (HostPlatformBridge.supportsKeepScreenOn)
       unawaited(HostPlatformBridge.setKeepScreenOn(true));
@@ -1154,6 +1169,7 @@ class HydraHostServer extends ChangeNotifier {
       },
       onDone: () {
         _clients.remove(socket);
+        if (_clients.isEmpty) _stopWindowsCursorBroadcast();
         unawaited(_stopWebRtcSession(socket));
         unawaited(_removeAudioSubscriber(socket));
         unawaited(_removeRemoteMicrophoneClient(socket));
@@ -1166,6 +1182,7 @@ class HydraHostServer extends ChangeNotifier {
       },
       onError: (Object error) {
         _clients.remove(socket);
+        if (_clients.isEmpty) _stopWindowsCursorBroadcast();
         unawaited(_stopWebRtcSession(socket));
         unawaited(_removeAudioSubscriber(socket));
         unawaited(_removeRemoteMicrophoneClient(socket));
@@ -1186,6 +1203,16 @@ class HydraHostServer extends ChangeNotifier {
     WebSocket socket,
     Map<String, dynamic> message,
   ) async {
+    // Socket onDone/onError and native capture-failure callbacks can initiate
+    // teardown outside that socket's ordered message queue. Wait for the
+    // previous session's actual close(), not merely its removal from the map.
+    final previousStop = _webrtcCaptureStopFuture;
+    if (previousStop != null) {
+      _addLog(
+        'Ожидаю полного освобождения предыдущего KWin/PipeWire LIVE-захвата.',
+      );
+      await previousStop;
+    }
     if (!_captureEnabled) {
       throw StateError(
         'HOST не разрешил захват экрана. Включи «Разрешить захват экрана» на HOST.',
@@ -1223,14 +1250,15 @@ class HydraHostServer extends ChangeNotifier {
     // A current client request takes precedence. The environment is retained
     // as a compatibility default for older clients that send no cursorMode.
     final cursorMode = requestedCursorMode == 'embedded' ||
-            requestedCursorMode == 'metadata'
+            requestedCursorMode == 'metadata' ||
+            requestedCursorMode == 'hidden'
         ? requestedCursorMode!
         : environmentCursorMode == 'embedded' ||
                 environmentCursorMode == 'metadata'
         ? environmentCursorMode!
         : 'metadata';
     _webrtcVideoFirstFrameClients.remove(socket);
-    final session = HydraWebRtcSession();
+    final session = _webrtcSessionFactory();
     session.onCaptureFailed = (reason) {
       if (!identical(_webrtcSessions[socket], session)) return;
       _addLog(
@@ -1321,47 +1349,89 @@ class HydraHostServer extends ChangeNotifier {
         level: 'success',
       );
     } on Object {
-      _webrtcSessions.remove(socket);
-      await session.close();
-      if (_captureEnabled) _scheduleNextDesktopCapture();
+      // Do not release the process-wide slot before native close() has
+      // stopped KWin/PipeWire and removed the local video track.
+      await _closeWebRtcSession(socket, session, notifyClient: false);
       rethrow;
     }
   }
 
   Future<void> _stopWebRtcSession(WebSocket socket) async {
-    final session = _webrtcSessions.remove(socket);
-    _webrtcVideoFirstFrameClients.remove(socket);
-    if (session == null) return;
+    final session = _webrtcSessions[socket];
+    if (session == null) {
+      // Another teardown may already be closing this HOST-wide capture.
+      final pending = _webrtcCaptureStopFuture;
+      if (pending != null) await pending;
+      return;
+    }
+    await _closeWebRtcSession(socket, session);
+  }
+
+  Future<void> _closeWebRtcSession(
+    WebSocket socket,
+    HydraWebRtcSession session, {
+    bool notifyClient = true,
+  }) async {
+    // A shutdown snapshot or duplicate native callback may hold a stale entry
+    // after another teardown has already completed.
+    if (!identical(_webrtcSessions[socket], session)) return;
+
+    // There is only one native desktop capture slot per HOST. If another
+    // callback is already closing it, wait and then check whether this exact
+    // session still owns the map entry before attempting another close.
+    final pending = _webrtcCaptureStopFuture;
+    if (pending != null) {
+      await pending;
+      if (!identical(_webrtcSessions[socket], session)) return;
+    }
+
+    final completed = Completer<void>();
+    final stopping = completed.future;
+    _webrtcCaptureStopFuture = stopping;
     try {
       await session.close();
     } on Object catch (error) {
       _addLog('Ошибка остановки WebRTC-сессии: $error', level: 'warning');
-    }
-    _sendTo(socket, {
-      'type': 'webrtc_status',
-      'state': 'stopped',
-      'message': 'Видеопоток остановлен.',
-    });
-    _addLog('WebRTC-сессия клиента ${socket.hashCode} остановлена.');
-    if (_captureEnabled && _webrtcSessions.isEmpty) {
-      _scheduleNextDesktopCapture();
+    } finally {
+      // Keep the session visible to new starts until close() has completed.
+      // Its native track disposal calls StopScreenCaptureForTrack(), which
+      // joins the KWin and PipeWire workers before the slot can be reused.
+      if (identical(_webrtcSessions[socket], session)) {
+        _webrtcSessions.remove(socket);
+      }
+      _webrtcVideoFirstFrameClients.remove(socket);
+      if (notifyClient && _clients.contains(socket)) {
+        _sendTo(socket, {
+          'type': 'webrtc_status',
+          'state': 'stopped',
+          'message': 'Видеопоток остановлен.',
+        });
+      }
+      _addLog('WebRTC-сессия клиента ${socket.hashCode} остановлена.');
+      if (_captureEnabled && _webrtcSessions.isEmpty) {
+        _scheduleNextDesktopCapture();
+      }
+      if (identical(_webrtcCaptureStopFuture, stopping)) {
+        _webrtcCaptureStopFuture = null;
+      }
+      if (!completed.isCompleted) completed.complete();
     }
   }
 
   Future<void> _stopAllWebRtcSessions() async {
-    final sessions = _webrtcSessions.values.toList(growable: false);
-    _webrtcSessions.clear();
-    _webrtcVideoFirstFrameClients.clear();
-    for (final session in sessions) {
-      try {
-        await session.close();
-      } on Object catch (error) {
-        _addLog(
-          'Ошибка закрытия WebRTC при остановке HOST: $error',
-          level: 'warning',
-        );
-      }
+    final sessions = _webrtcSessions.entries.toList(growable: false);
+    for (final entry in sessions) {
+      await _closeWebRtcSession(
+        entry.key,
+        entry.value,
+        notifyClient: false,
+      );
     }
+    // A disconnect callback may have started teardown just before this
+    // shutdown path reached the map snapshot.
+    final pending = _webrtcCaptureStopFuture;
+    if (pending != null) await pending;
+    _webrtcVideoFirstFrameClients.clear();
   }
 
   Future<void> _handleClientMessage(WebSocket socket, dynamic raw) async {
@@ -1628,7 +1698,14 @@ class HydraHostServer extends ChangeNotifier {
           final dy = ((message['dy'] as num?)?.toInt() ?? 0)
               .clamp(-2000, 2000)
               .toInt();
-          final result = await _moveMouse(dx, dy);
+          final normalizedDx = (message['normalizedDx'] as num?)?.toInt();
+          final normalizedDy = (message['normalizedDy'] as num?)?.toInt();
+          final result = await _moveMouse(
+            dx,
+            dy,
+            normalizedDx: normalizedDx,
+            normalizedDy: normalizedDy,
+          );
           if (requestId != null) {
             _reply(socket, requestId, {
               'type': 'ack',
@@ -3090,6 +3167,58 @@ Start-Process -FilePath $exe
     return last;
   }
 
+  void _startWindowsCursorBroadcast() {
+    if (!Platform.isWindows || !_captureEnabled || _clients.isEmpty) return;
+    if (_windowsCursorTimer?.isActive == true) return;
+    // Send an immediate position so the Android overlay starts from the real
+    // Windows cursor rather than waiting for the first finger movement.
+    _broadcastWindowsCursorPosition();
+    _windowsCursorTimer = Timer.periodic(
+      const Duration(milliseconds: 33),
+      (_) => _broadcastWindowsCursorPosition(),
+    );
+  }
+
+  void _stopWindowsCursorBroadcast() {
+    _windowsCursorTimer?.cancel();
+    _windowsCursorTimer = null;
+  }
+
+  void _broadcastWindowsCursorPosition() {
+    if (!Platform.isWindows || !_captureEnabled || _clients.isEmpty) {
+      _stopWindowsCursorBroadcast();
+      return;
+    }
+    try {
+      final cursor = HydraWindowsNativeInput.readCursorSnapshot();
+      _windowsCursorReadFailed = false;
+      _broadcastJson(<String, Object?>{
+        'type': 'cursor',
+        'x': cursor.x,
+        'y': cursor.y,
+        'frameWidth': cursor.screenWidth,
+        'frameHeight': cursor.screenHeight,
+        'normalizedX': cursor.normalizedX,
+        'normalizedY': cursor.normalizedY,
+        'visible': cursor.visible,
+        'width': 0,
+        'height': 0,
+        'hotspotX': 0,
+        'hotspotY': 0,
+      });
+    } on Object catch (error) {
+      // Do not fill the HOST log with 30 messages per second. Report the first
+      // native read error and resume broadcasting automatically when it clears.
+      if (!_windowsCursorReadFailed) {
+        _windowsCursorReadFailed = true;
+        _addLog(
+          'Не удалось прочитать физическую позицию Windows-курсора: $error',
+          level: 'warning',
+        );
+      }
+    }
+  }
+
   Future<_CommandResult> _moveMouseAbsolute(
     int x,
     int y, {
@@ -3151,13 +3280,26 @@ Start-Process -FilePath $exe
     }
     if (Platform.isWindows) {
       try {
-        HydraWindowsNativeInput.moveMouseAbsolute(x, y);
+        final validNormalized = normalizedX != null &&
+            normalizedY != null &&
+            normalizedX >= 0 &&
+            normalizedX <= 1000000 &&
+            normalizedY >= 0 &&
+            normalizedY <= 1000000;
+        if (validNormalized) {
+          HydraWindowsNativeInput.moveMouseAbsoluteNormalized(
+            normalizedX,
+            normalizedY,
+          );
+        } else {
+          HydraWindowsNativeInput.moveMouseAbsolute(x, y);
+        }
         return const _CommandResult(
           true,
-          'Абсолютная позиция курсора установлена через SetCursorPos.',
+          'Абсолютная позиция курсора установлена в физических пикселях Windows.',
         );
       } on Object catch (error) {
-        return _CommandResult(false, 'Win32 SetCursorPos: $error');
+        return _CommandResult(false, 'Win32 physical SetCursorPos: $error');
       }
     }
     if (Platform.isMacOS) {
@@ -3175,7 +3317,12 @@ if (result !== 0) throw new Error('CGWarpMouseCursorPosition failed: ' + result)
     );
   }
 
-  Future<_CommandResult> _moveMouse(int dx, int dy) async {
+  Future<_CommandResult> _moveMouse(
+    int dx,
+    int dy, {
+    int? normalizedDx,
+    int? normalizedDy,
+  }) async {
     if (Platform.isLinux) {
       if (_remoteDesktopInput.active &&
           (Platform.environment['WAYLAND_DISPLAY']?.isNotEmpty ?? false)) {
@@ -3198,13 +3345,24 @@ if (result !== 0) throw new Error('CGWarpMouseCursorPosition failed: ' + result)
     }
     if (Platform.isWindows) {
       try {
-        HydraWindowsNativeInput.moveMouse(dx, dy);
+        final validNormalized = normalizedDx != null &&
+            normalizedDy != null &&
+            normalizedDx.abs() <= 1000000 &&
+            normalizedDy.abs() <= 1000000;
+        if (validNormalized) {
+          HydraWindowsNativeInput.moveMouseRelativeNormalized(
+            normalizedDx,
+            normalizedDy,
+          );
+        } else {
+          HydraWindowsNativeInput.moveMouseRelativePrecise(dx, dy);
+        }
         return const _CommandResult(
           true,
-          'Относительное движение отправлено через user32.dll.',
+          'Относительное движение применено точно в физических пикселях Windows.',
         );
       } on Object catch (error) {
-        return _CommandResult(false, 'Win32 mouse_event: $error');
+        return _CommandResult(false, 'Win32 physical cursor move: $error');
       }
     }
     if (Platform.isMacOS) {

@@ -18,6 +18,9 @@ for method in (
     assert method in CPP, f"missing portal operation {method}"
 assert CPP.index('"Register"') < CPP.index('"CreateSession"') < CPP.index('"SelectDevices"') < CPP.index('"Start"') < CPP.index('"ConnectToEIS"')
 assert 'constexpr char kAppId[] = "com.blackhydra.black_hydra";' in CPP
+assert 'g_variant_lookup(create_results, "session_handle", "&o", &session)' in CPP
+assert 'g_variant_lookup(create_results, "session_handle", "&s", &session)' in CPP
+assert 'g_variant_is_object_path(session)' in CPP
 assert 'AddUintOption(&select_options, "persist_mode", 2u);' in CPP
 assert 'AddStringOption(&select_options, "restore_token", restore);' in CPP
 assert 'ValidRestoreToken(rotated)' in CPP

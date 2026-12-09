@@ -56,6 +56,7 @@ class _FakeRemoteToolsClient implements RemoteToolsClient {
   // Keeping defaults on the fields avoids dead optional-parameter warnings.
   bool rejectConnect = false;
   int listFailuresRemaining = 0;
+  int connectCount = 0;
   String clipboard = 'Текст с тестового хоста';
   final List<Map<String, dynamic>> commands = <Map<String, dynamic>>[];
   final StreamController<Map<String, dynamic>> _events =
@@ -92,6 +93,7 @@ class _FakeRemoteToolsClient implements RemoteToolsClient {
     required String serverUrl,
     required String token,
   }) async {
+    connectCount++;
     connectedUrl = serverUrl;
     connectedToken = token;
     if (token.trim().length < 32) {
@@ -401,7 +403,15 @@ void main() {
 
         expect(find.text('ONLINE'), findsOneWidget);
         expect(client.isConnected, isTrue);
-        expect(client.commands, isEmpty);
+        final liveStart = client.commands.singleWhere(
+          (message) => message['type'] == 'webrtc_start',
+        );
+        expect(liveStart['preset'], 'smooth');
+        expect(liveStart['cursorMode'], 'metadata');
+        expect(
+          client.commands.where((message) => message['type'] != 'webrtc_start'),
+          isEmpty,
+        );
         expect(storage.savedHostUrl, origin);
         expect(storage.savedHostUrl, isNot(contains('DO_NOT_STORE')));
         expect(storage.savedHostUrl, isNot(contains('fragment')));
@@ -441,7 +451,10 @@ void main() {
       await tester.tap(find.byTooltip('Обновить'));
       await _pumpSeveral(tester, count: 8);
       expect(find.text('remote-report.txt'), findsOneWidget);
-      expect(client.commands, isEmpty);
+      expect(
+        client.commands.where((message) => message['type'] != 'webrtc_start'),
+        isEmpty,
+      );
     });
 
     testWidgets(
@@ -489,18 +502,55 @@ void main() {
       },
     );
 
-    testWidgets('host connection_closed event clears online state', (
+    testWidgets('host connection_closed event triggers reconnect and restarts LIVE', (
       tester,
     ) async {
       await _pumpRemoteScreen(tester, client, storage);
       await _connectToFakeClient(tester, client);
+      final initialConnectCount = client.connectCount;
+      final initialLiveStarts = client.commands
+          .where((message) => message['type'] == 'webrtc_start')
+          .length;
 
       client.emit(<String, dynamic>{'type': 'connection_closed'});
       await tester.pump(const Duration(milliseconds: 160));
-
       expect(find.text('OFFLINE'), findsOneWidget);
-      expect(find.textContaining('connection_closed'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      await _pumpSeveral(tester, count: 8);
+      expect(client.connectCount, initialConnectCount + 1);
+      expect(find.text('ONLINE'), findsOneWidget);
+      expect(
+        client.commands.where((message) => message['type'] == 'webrtc_start'),
+        hasLength(initialLiveStarts + 1),
+      );
     });
+
+    testWidgets(
+      'initial LIVE failure retries even before the first WebRTC frame',
+      (tester) async {
+        await _pumpRemoteScreen(tester, client, storage);
+        await _connectToFakeClient(tester, client);
+        final initialStarts = client.commands
+            .where((message) => message['type'] == 'webrtc_start')
+            .length;
+        expect(initialStarts, 1);
+
+        client.emit(<String, dynamic>{
+          'type': 'error',
+          'event': 'webrtc_start',
+          'message': 'Simulated first ICE/capture failure',
+        });
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        await _pumpSeveral(tester, count: 6);
+
+        expect(
+          client.commands.where((message) => message['type'] == 'webrtc_start'),
+          hasLength(initialStarts + 1),
+        );
+      },
+    );
 
     testWidgets(
       'clipboard send and read dispatch through the injected client',
@@ -672,11 +722,11 @@ void main() {
     });
 
     testWidgets(
-      'saved LIVE preferences auto-start the selected stream profile and cursor mode',
+      'LIVE auto-starts even when legacy settings disabled it and keeps cursor separate',
       (tester) async {
         storage.savedRemoteStreamSettings = <String, dynamic>{
           'profile': 'economical',
-          'autoStartLive': true,
+          'autoStartLive': false,
           'embedCursorInVideo': true,
         };
         await _pumpRemoteScreen(tester, client, storage);
@@ -687,7 +737,11 @@ void main() {
           (message) => message['type'] == 'webrtc_start',
         );
         expect(start['preset'], 'economical');
-        expect(start['cursorMode'], 'embedded');
+        expect(start['cursorMode'], 'metadata');
+        expect(
+          client.commands.where((message) => message['type'] == 'webrtc_start'),
+          hasLength(1),
+        );
       },
     );
 
@@ -697,7 +751,10 @@ void main() {
       await _pumpRemoteScreen(tester, client, storage);
       await _connectToFakeClient(tester, client);
 
-      await tester.tap(find.text('Подогнать экран ПК'));
+      final applyButton = find.text('Подогнать экран ПК');
+      await tester.ensureVisible(applyButton);
+      await tester.pumpAndSettle();
+      await tester.tap(applyButton);
       await _pumpSeveral(tester, count: 4);
       final apply = client.commands.singleWhere(
         (message) => message['type'] == 'screen_resolution_apply',
@@ -706,7 +763,10 @@ void main() {
       expect(apply['height'], greaterThan(0));
       expect(apply['orientation'], anyOf('portrait', 'landscape'));
 
-      await tester.tap(find.text('Восстановить'));
+      final restoreButton = find.text('Восстановить');
+      await tester.ensureVisible(restoreButton);
+      await tester.pumpAndSettle();
+      await tester.tap(restoreButton);
       await _pumpSeveral(tester, count: 4);
       expect(
         client.commands.any(
@@ -906,7 +966,7 @@ void main() {
     );
 
     testWidgets(
-      'Direct falls back to EIS Touch when mouse pointer is unavailable',
+      'Direct prefers EIS touch even when absolute mouse is available',
       (tester) async {
         await _pumpRemoteScreen(tester, client, storage);
         await _connectToFakeClient(tester, client);
@@ -914,7 +974,7 @@ void main() {
           'type': 'telemetry',
           'remoteDesktopInputSupported': true,
           'remoteDesktopInputActive': true,
-          'remoteDesktopInputCapabilities': 6, // Keyboard + touch only.
+          'remoteDesktopInputCapabilities': 103, // Keyboard, touch, absolute pointer and button.
           'remoteDesktopInputError': '',
         });
         await _pumpSeveral(tester, count: 4);
@@ -939,6 +999,26 @@ void main() {
         expect(
           client.commands.any((message) => message['type'] == 'mouse_move_absolute'),
           isFalse,
+        );
+        expect(
+          client.commands.any((message) => message['type'] == 'mouse_click_absolute'),
+          isFalse,
+        );
+        expect(
+          client.commands.any((message) => message['type'] == 'mouse_click'),
+          isFalse,
+        );
+        final starts = client.commands
+            .where((message) => message['type'] == 'webrtc_start')
+            .toList();
+        expect(starts.last['cursorMode'], 'hidden');
+        expect(
+          client.commands.any((message) => message['type'] == 'webrtc_stop'),
+          isTrue,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('remote-cursor-overlay')),
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
       },
@@ -970,6 +1050,19 @@ void main() {
 
         expect(move['dx'], 44);
         expect(move['dy'], 22);
+        final surfaceSize = tester.getSize(surface);
+        expect(
+          move['normalizedDx'],
+          (44 / surfaceSize.width * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+        );
+        expect(
+          move['normalizedDy'],
+          (22 / surfaceSize.height * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+        );
       },
     );
 
