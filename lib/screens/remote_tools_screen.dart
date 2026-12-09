@@ -203,6 +203,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   Timer? _trackpadMoveTimer;
   int _pendingMouseDx = 0;
   int _pendingMouseDy = 0;
+  Size? _pendingTrackpadSurfaceSize;
   int _remoteScreenWidth = 0;
   int _remoteScreenHeight = 0;
   Timer? _directMoveTimer;
@@ -713,6 +714,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _pendingDirectSurfaceSize = null;
     _pendingMouseDx = 0;
     _pendingMouseDy = 0;
+    _pendingTrackpadSurfaceSize = null;
     _trackpadMoveTimer?.cancel();
     _trackpadMoveTimer = null;
     await _eventSubscription?.cancel();
@@ -2218,6 +2220,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _directMoveTimer = null;
     _pendingDirectPoint = null;
     _pendingDirectSurfaceSize = null;
+    _trackpadMoveTimer?.cancel();
+    _trackpadMoveTimer = null;
+    _pendingMouseDx = 0;
+    _pendingMouseDy = 0;
+    _pendingTrackpadSurfaceSize = null;
     if (enabled) _resetScreenZoom();
     setState(() => _trackpadEnabled = enabled);
     _clearRemoteCursor();
@@ -2711,7 +2718,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       // not suddenly switch back to absolute Direct cursor movement.
       if (_hadMultiPointer) return;
       if (_trackpadEnabled) {
-        _queueTrackpadMove((delta.dx * 2.2).round(), (delta.dy * 2.2).round());
+        _queueTrackpadMove(
+          (delta.dx * 2.2).round(),
+          (delta.dy * 2.2).round(),
+          surfaceSize: surfaceSize,
+        );
         _predictTrackpadCursor(delta, surfaceSize);
       } else if (_screenZoom <= 1.01) {
         if (_remoteTouchInputAvailable) {
@@ -2721,7 +2732,11 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           _predictCursorAt(event.localPosition, surfaceSize);
           _queueDirectMove(event.localPosition, surfaceSize);
         } else if (_remoteRelativePointerAvailable) {
-          _queueTrackpadMove((delta.dx * 2.2).round(), (delta.dy * 2.2).round());
+          _queueTrackpadMove(
+          (delta.dx * 2.2).round(),
+          (delta.dy * 2.2).round(),
+          surfaceSize: surfaceSize,
+        );
           _predictTrackpadCursor(delta, surfaceSize);
         }
       }
@@ -2769,10 +2784,15 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     );
   }
 
-  void _queueTrackpadMove(int dx, int dy) {
+  void _queueTrackpadMove(
+    int dx,
+    int dy, {
+    required Size surfaceSize,
+  }) {
     if (dx == 0 && dy == 0) return;
     _pendingMouseDx = (_pendingMouseDx + dx).clamp(-2000, 2000).toInt();
     _pendingMouseDy = (_pendingMouseDy + dy).clamp(-2000, 2000).toInt();
+    _pendingTrackpadSurfaceSize = surfaceSize;
     if (_trackpadMoveTimer?.isActive == true) return;
     // EIS is a native in-session input path and can accept 60 Hz updates.
     // Keep the process-based fallback at 30 Hz to avoid spawning helper
@@ -2783,13 +2803,28 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _trackpadMoveTimer = Timer(moveInterval, () {
       final pendingDx = _pendingMouseDx;
       final pendingDy = _pendingMouseDy;
+      final surface = _pendingTrackpadSurfaceSize;
       _pendingMouseDx = 0;
       _pendingMouseDy = 0;
+      _pendingTrackpadSurfaceSize = null;
       _trackpadMoveTimer = null;
       _sendTrackpadMessage(<String, Object?>{
         'type': 'mouse_move',
         'dx': pendingDx,
         'dy': pendingDy,
+        if (surface != null &&
+            surface.width > 1 &&
+            surface.height > 1) ...{
+          // Normalized deltas are ignored by Linux/macOS, but allow Windows
+          // to convert the phone's relative movement into exact physical
+          // display pixels rather than applying OS pointer acceleration.
+          'normalizedDx': (pendingDx / surface.width * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+          'normalizedDy': (pendingDy / surface.height * 1000000)
+              .round()
+              .clamp(-1000000, 1000000),
+        },
       });
     });
   }
