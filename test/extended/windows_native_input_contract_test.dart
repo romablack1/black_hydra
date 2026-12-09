@@ -229,6 +229,19 @@ void main() {
   }
 
   if (Platform.isWindows) {
+    test('reads the real Windows cursor position and monitor metrics', () {
+      HydraWindowsNativeInput.setBindingsForTesting(null);
+
+      final snapshot = HydraWindowsNativeInput.readCursorSnapshot();
+
+      expect(snapshot.screenWidth, greaterThan(0));
+      expect(snapshot.screenHeight, greaterThan(0));
+      expect(snapshot.x, inInclusiveRange(0, snapshot.screenWidth - 1));
+      expect(snapshot.y, inInclusiveRange(0, snapshot.screenHeight - 1));
+      expect(snapshot.normalizedX, inInclusiveRange(0, 1000000));
+      expect(snapshot.normalizedY, inInclusiveRange(0, 1000000));
+    });
+
     test('resolves user32.dll exports without dispatching input', () {
       HydraWindowsNativeInput.setBindingsForTesting(null);
 
