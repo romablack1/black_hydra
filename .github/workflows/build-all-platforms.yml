@@ -104,6 +104,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - name: Test Windows physical cursor synchronization
+        run: flutter test test/extended/windows_native_input_contract_test.dart --reporter expanded
       - run: flutter build windows --release --no-pub
       - name: Package Windows bundle
         shell: pwsh
