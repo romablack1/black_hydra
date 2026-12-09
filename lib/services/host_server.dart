@@ -288,6 +288,8 @@ class HydraHostServer extends ChangeNotifier {
   Map<String, Object?> _telemetryMetrics = const <String, Object?>{};
   Future<void>? _telemetryRefreshFuture;
   Timer? _telemetryTimer;
+  Timer? _windowsCursorTimer;
+  bool _windowsCursorReadFailed = false;
   Timer? _logNotifyTimer;
   Timer? _desktopCaptureTimer;
   bool _telemetryBroadcastInProgress = false;
@@ -837,6 +839,7 @@ class HydraHostServer extends ChangeNotifier {
     _androidCaptureStatusSubscription = null;
     _telemetryTimer?.cancel();
     _telemetryTimer = null;
+    _stopWindowsCursorBroadcast();
     for (final client in _clients.toList()) {
       try {
         await client.close(WebSocketStatus.goingAway, 'Host stopped');
@@ -862,6 +865,7 @@ class HydraHostServer extends ChangeNotifier {
   Future<bool> setScreenCaptureEnabled(bool enabled) async {
     if (!isRunning) throw StateError('Сначала запусти узел.');
     if (!enabled) {
+      _stopWindowsCursorBroadcast();
       _desktopCaptureTimer?.cancel();
       _desktopCaptureTimer = null;
       _captureEnabled = false;
@@ -937,6 +941,7 @@ class HydraHostServer extends ChangeNotifier {
     } else {
       throw UnsupportedError('Захват экрана на этой платформе не реализован.');
     }
+    if (Platform.isWindows) _startWindowsCursorBroadcast();
     _broadcastJson({'type': 'capture_status', 'enabled': true});
     notifyListeners();
     return true;
@@ -1135,6 +1140,9 @@ class HydraHostServer extends ChangeNotifier {
       return;
     }
     _clients.add(socket);
+    if (Platform.isWindows && _captureEnabled) {
+      _startWindowsCursorBroadcast();
+    }
     _addLog('Подключился клиент ${socket.hashCode}.', level: 'success');
     if (HostPlatformBridge.supportsKeepScreenOn)
       unawaited(HostPlatformBridge.setKeepScreenOn(true));
@@ -1161,6 +1169,7 @@ class HydraHostServer extends ChangeNotifier {
       },
       onDone: () {
         _clients.remove(socket);
+        if (_clients.isEmpty) _stopWindowsCursorBroadcast();
         unawaited(_stopWebRtcSession(socket));
         unawaited(_removeAudioSubscriber(socket));
         unawaited(_removeRemoteMicrophoneClient(socket));
@@ -1173,6 +1182,7 @@ class HydraHostServer extends ChangeNotifier {
       },
       onError: (Object error) {
         _clients.remove(socket);
+        if (_clients.isEmpty) _stopWindowsCursorBroadcast();
         unawaited(_stopWebRtcSession(socket));
         unawaited(_removeAudioSubscriber(socket));
         unawaited(_removeRemoteMicrophoneClient(socket));
@@ -3150,6 +3160,58 @@ Start-Process -FilePath $exe
     return last;
   }
 
+  void _startWindowsCursorBroadcast() {
+    if (!Platform.isWindows || !_captureEnabled || _clients.isEmpty) return;
+    if (_windowsCursorTimer?.isActive == true) return;
+    // Send an immediate position so the Android overlay starts from the real
+    // Windows cursor rather than waiting for the first finger movement.
+    _broadcastWindowsCursorPosition();
+    _windowsCursorTimer = Timer.periodic(
+      const Duration(milliseconds: 33),
+      (_) => _broadcastWindowsCursorPosition(),
+    );
+  }
+
+  void _stopWindowsCursorBroadcast() {
+    _windowsCursorTimer?.cancel();
+    _windowsCursorTimer = null;
+  }
+
+  void _broadcastWindowsCursorPosition() {
+    if (!Platform.isWindows || !_captureEnabled || _clients.isEmpty) {
+      _stopWindowsCursorBroadcast();
+      return;
+    }
+    try {
+      final cursor = HydraWindowsNativeInput.readCursorSnapshot();
+      _windowsCursorReadFailed = false;
+      _broadcastJson(<String, Object?>{
+        'type': 'cursor',
+        'x': cursor.x,
+        'y': cursor.y,
+        'frameWidth': cursor.screenWidth,
+        'frameHeight': cursor.screenHeight,
+        'normalizedX': cursor.normalizedX,
+        'normalizedY': cursor.normalizedY,
+        'visible': cursor.visible,
+        'width': 0,
+        'height': 0,
+        'hotspotX': 0,
+        'hotspotY': 0,
+      });
+    } on Object catch (error) {
+      // Do not fill the HOST log with 30 messages per second. Report the first
+      // native read error and resume broadcasting automatically when it clears.
+      if (!_windowsCursorReadFailed) {
+        _windowsCursorReadFailed = true;
+        _addLog(
+          'Не удалось прочитать физическую позицию Windows-курсора: $error',
+          level: 'warning',
+        );
+      }
+    }
+  }
+
   Future<_CommandResult> _moveMouseAbsolute(
     int x,
     int y, {
@@ -3211,13 +3273,26 @@ Start-Process -FilePath $exe
     }
     if (Platform.isWindows) {
       try {
-        HydraWindowsNativeInput.moveMouseAbsolute(x, y);
+        final validNormalized = normalizedX != null &&
+            normalizedY != null &&
+            normalizedX >= 0 &&
+            normalizedX <= 1000000 &&
+            normalizedY >= 0 &&
+            normalizedY <= 1000000;
+        if (validNormalized) {
+          HydraWindowsNativeInput.moveMouseAbsoluteNormalized(
+            normalizedX,
+            normalizedY,
+          );
+        } else {
+          HydraWindowsNativeInput.moveMouseAbsolute(x, y);
+        }
         return const _CommandResult(
           true,
-          'Абсолютная позиция курсора установлена через SetCursorPos.',
+          'Абсолютная позиция курсора установлена в физических пикселях Windows.',
         );
       } on Object catch (error) {
-        return _CommandResult(false, 'Win32 SetCursorPos: $error');
+        return _CommandResult(false, 'Win32 physical SetCursorPos: $error');
       }
     }
     if (Platform.isMacOS) {
@@ -3258,13 +3333,13 @@ if (result !== 0) throw new Error('CGWarpMouseCursorPosition failed: ' + result)
     }
     if (Platform.isWindows) {
       try {
-        HydraWindowsNativeInput.moveMouse(dx, dy);
+        HydraWindowsNativeInput.moveMouseRelativePrecise(dx, dy);
         return const _CommandResult(
           true,
-          'Относительное движение отправлено через user32.dll.',
+          'Относительное движение применено точно в физических пикселях Windows.',
         );
       } on Object catch (error) {
-        return _CommandResult(false, 'Win32 mouse_event: $error');
+        return _CommandResult(false, 'Win32 physical cursor move: $error');
       }
     }
     if (Platform.isMacOS) {
