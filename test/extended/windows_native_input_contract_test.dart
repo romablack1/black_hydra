@@ -113,6 +113,16 @@ void main() {
       expect(snapshot.visible, isTrue);
     });
 
+    test('maps normalized relative deltas to display pixels', () {
+      cursorPosition = (100, 200);
+      HydraWindowsNativeInput.moveMouseRelativeNormalized(50000, -50000);
+
+      expect(cursorCalls, [
+        [196, 146],
+      ]);
+      expect(mouseCalls, isEmpty);
+    });
+
     test('marks a cursor outside the primary screen as not visible', () {
       cursorPosition = (2000, 1200);
       final snapshot = HydraWindowsNativeInput.readCursorSnapshot();
