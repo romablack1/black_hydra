@@ -2417,15 +2417,49 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     // Keep the last shape until a new bitmap arrives.
     final nextWidth = reportedWidth > 0 ? reportedWidth : current?.width ?? 0;
     final nextHeight = reportedHeight > 0 ? reportedHeight : current?.height ?? 0;
+
+    // Windows reports the actual physical cursor in normalized monitor
+    // coordinates. Map that back onto the real decoded frame size, because
+    // WebRTC/JPEG may be downscaled (for example 1920x1080 -> 1280x720).
+    final reportedFrameWidth =
+        (event['frameWidth'] as num?)?.toInt() ?? 0;
+    final reportedFrameHeight =
+        (event['frameHeight'] as num?)?.toInt() ?? 0;
+    final nextFrameWidth = _remoteScreenWidth > 1
+        ? _remoteScreenWidth
+        : (reportedFrameWidth > 0
+            ? reportedFrameWidth
+            : current?.frameWidth ?? 0);
+    final nextFrameHeight = _remoteScreenHeight > 1
+        ? _remoteScreenHeight
+        : (reportedFrameHeight > 0
+            ? reportedFrameHeight
+            : current?.frameHeight ?? 0);
+    final normalizedX = (event['normalizedX'] as num?)?.toDouble();
+    final normalizedY = (event['normalizedY'] as num?)?.toDouble();
+    final nextX = normalizedX != null &&
+            normalizedX >= 0 &&
+            normalizedX <= 1000000 &&
+            nextFrameWidth > 1
+        ? (normalizedX / 1000000 * (nextFrameWidth - 1)).clamp(
+            0.0,
+            (nextFrameWidth - 1).toDouble(),
+          )
+        : (event['x'] as num?)?.toDouble() ?? current?.x ?? 0;
+    final nextY = normalizedY != null &&
+            normalizedY >= 0 &&
+            normalizedY <= 1000000 &&
+            nextFrameHeight > 1
+        ? (normalizedY / 1000000 * (nextFrameHeight - 1)).clamp(
+            0.0,
+            (nextFrameHeight - 1).toDouble(),
+          )
+        : (event['y'] as num?)?.toDouble() ?? current?.y ?? 0;
     final nextState = _RemoteCursorState(
-      x: (event['x'] as num?)?.toDouble() ?? current?.x ?? 0,
-      y: (event['y'] as num?)?.toDouble() ?? current?.y ?? 0,
-      frameWidth: (event['frameWidth'] as num?)?.toInt() ??
-          current?.frameWidth ??
-          _remoteScreenWidth,
-      frameHeight: (event['frameHeight'] as num?)?.toInt() ??
-          current?.frameHeight ??
-          _remoteScreenHeight,
+      x: nextX,
+      y: nextY,
+      frameWidth: nextFrameWidth,
+      frameHeight: nextFrameHeight,
       hotspotX: (event['hotspotX'] as num?)?.toInt() ??
           current?.hotspotX ?? 0,
       hotspotY: (event['hotspotY'] as num?)?.toInt() ??
